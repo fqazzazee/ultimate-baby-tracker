@@ -3,6 +3,53 @@
 Notable changes, newest first. Versions follow [semantic versioning](https://semver.org),
 and the version in `package.json` is what the header and the About card display.
 
+## 1.15.0 — 2026-12-23
+
+### Added
+
+- **History goes all the way back.** Ranges of today, 7, 30 and 90 days, or
+  **All**; jump to any single day and step either side of it; search notes and
+  entries across the whole range; a one-line summary under each day (feeds,
+  volume, diapers, sleep) with the baby's age that day. A long log is drawn a
+  fortnight at a time with **Show older days**.
+- **An export sheet.** Any range including all time, one baby or all, any set
+  of buttons, in three shapes: every entry as a CSV with one column per field,
+  a day-by-day summary CSV, or JSON. Files are built in the browser, carry a
+  byte-order mark for Excel, and neutralise cells a spreadsheet would run as a
+  formula. `/api/export.csv` is unchanged and gains optional `typeId`, `since`
+  and `until`; `/api/events` gains `until`.
+- **Diary.** A new tab: about ninety firsts and milestones to record with one
+  tap each, a timeline with the baby's age at every moment, a numbered word
+  list, moments of your own, and a printable self-contained diary page. The
+  ages shown are descriptions, not deadlines — nothing is scored or marked
+  late.
+- **Plan: a calendar and scheduled tasks.** Schedule one of your buttons or a
+  task of your own — once, every *N* days, weekly or monthly — with an optional
+  time and reminder. A task tied to a button is ticked when that button is
+  logged; a task of your own is ticked with one tap and shows in History. The
+  month view marks done, to do and missed, plus milestones and month-birthdays,
+  and **Today's plan** appears on the Track screen when there is one.
+- **Units, one kind at a time.** **Setup → Measurements → Mix** picks metric or
+  US separately for volumes, weight, length and temperature, and **Pounds and
+  ounces** reads and types a weight as *7 lb 12 oz*.
+- **Two additions to Stats.** A **Day pattern** chart lays each day out across
+  the clock — sleep as bars, feeds as marks, a row per day — and a **Between
+  feeds** tile gives the average and longest gap. The chart has its own switch
+  under Setup → Statistics.
+
+### Changed
+
+- **Alarms moved into the Plan tab**, beside the calendar, so the bar holds six
+  tabs: Track, History, Diary, Plan, Stats, Setup. The ringing count is on
+  Plan, and the countdown strip on Track opens the alarm list directly. A
+  device that was last on Alarms reopens there.
+- The Track screen and History now each keep their own slice of the log;
+  History no longer changes how much the Track screen loads.
+- A milestone and a ticked-off task are ordinary entries (types `milestone`
+  and `task`), so they are in every backup and restore with no change to the
+  backup format. They are left out of Statistics, and a back-dated milestone
+  does not count as the start of the care log.
+
 ## 1.14.1 — 2026-11-10
 
 ### Fixed
