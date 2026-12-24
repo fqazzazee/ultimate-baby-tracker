@@ -1097,10 +1097,11 @@ export function renderSetup() {
       <div class="section-title">Look &amp; feel</div>
       <div class="card">
         <label class="field"><span class="lab">Theme</span>
-          <div class="seg">
-            ${[['auto', '🌗 Auto'], ['light', '☀️ Light'], ['dark', '🌙 Dark']].map(([v, l]) => `
+          <div class="seg four">
+            ${[['auto', '🌗 Auto'], ['light', '☀️ Light'], ['dark', '🌙 Dark'], ['oled', '🌃 Black']].map(([v, l]) => `
               <button data-act="set-theme" data-value="${v}" aria-pressed="${(s.theme || 'auto') === v}">${l}</button>`).join('')}
           </div>
+          <span class="small muted">Black is the dark theme on a true black background — easier on the eyes at a 3 a.m. feed, and on an OLED screen the black pixels are switched off.</span>
         </label>
         <label class="field"><span class="lab">Clock</span>
           <div class="seg">
@@ -1114,6 +1115,7 @@ export function renderSetup() {
         </label>
         ${switchRow('Vibration', 'Buzz on tap where supported', 'haptics', s.haptics !== false)}
         ${switchRow('Confirm before delete', 'Ask before removing an entry', 'confirmDelete', s.confirmDelete !== false)}
+        ${switchRow('Doctor visit card', 'Show the 🩺 card under the buttons on the Track screen. Visits stay in Diary → Health either way.', 'visitCard', s.visitCard !== false)}
       </div>
 
       <div class="section-title">Data</div>

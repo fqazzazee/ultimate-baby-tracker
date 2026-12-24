@@ -3,6 +3,41 @@
 Notable changes, newest first. Versions follow [semantic versioning](https://semver.org),
 and the version in `package.json` is what the header and the About card display.
 
+## 1.16.0 — 2026-12-23
+
+### Added
+
+- **Doctor visits.** A dedicated entry for a check-up, a vaccination
+  appointment, a sick visit, a specialist, urgent care or the dentist: the
+  doctor and clinic, the vaccinations given and the tests done (tick them from
+  a list, or type your own), weight, length and head circumference, a large
+  box for the after-visit summary from the clinic's portal, your own notes,
+  and the next appointment. Recorded from a new card on the Track screen or
+  from **Diary → Health**.
+- **A health record.** Diary → Health reads the visits back as a vaccination
+  record — every dose of each vaccine with its date and the baby's age — plus
+  tests, appointments and the visits themselves, with a printable
+  self-contained page and a spreadsheet export. The lists are names, not a
+  schedule: nothing is ever shown as due, late or missing.
+- **Appointments on the calendar.** A next visit entered on the form, or
+  planned on its own, is a calendar entry with a **Record** button that opens
+  the visit form filled in; saving the visit ticks it off, and moves it if the
+  visit happened on another day. An appointment is mentioned the day before
+  and on the day, and one that passed unrecorded stays under *Still to do*.
+- **Black (OLED) theme.** The dark theme on a true black background, with
+  hairlines in place of shadows and no tint behind the page. Under Setup →
+  Look & feel, and in the header button's cycle.
+
+### Changed
+
+- Measurements typed on a visit are also saved as a Growth entry, so the
+  growth curves include them.
+- A doctor visit is an ordinary entry of type `visit`: in every backup, in
+  History and its search, in exports, and left out of Statistics. Like a
+  milestone, a back-dated one does not count as the start of the care log.
+- The calendar's one-tap suggestions for a doctor's appointment and a
+  vaccination now create an appointment rather than a plain task.
+
 ## 1.15.0 — 2026-12-23
 
 ### Added

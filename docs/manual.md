@@ -44,10 +44,13 @@ seconds afterwards, so a mis-tap costs nothing.
 
 - Once something is in the calendar, **Today's plan** appears here with the
   one button each line needs — see [Plan](#plan-the-calendar-and-alarms).
+- The last card, **🩺 Doctor visit**, records an appointment or plans the next
+  one — see [Doctor visits](#doctor-visits).
 
 **History** — see [History and export](#history-and-export).
 
-**Diary** — see [The diary](#the-diary).
+**Diary** — see [The diary](#the-diary); its **Health** page holds the
+[doctor visits](#doctor-visits) and the vaccination record.
 
 **Plan** — the calendar and the alarms; see
 [Plan](#plan-the-calendar-and-alarms).
@@ -58,6 +61,14 @@ seconds afterwards, so a mis-tap costs nothing.
 their order, nutrition, statistics and charts from your own buttons, look and
 feel, data, automatic backups, theme and sound, plus an **About** card at the bottom with the version, links back to this repository and
 the docs, and a reminder of the security posture above.
+
+**Theme** is Auto (follows the device), Light, Dark or **Black**. Black is the
+dark theme on a true black background, with hairlines where the dark theme has
+shadows and no tint behind the page. It is the one for a 3 a.m. feed in a dark
+room, and on an OLED screen black pixels are switched off, so the page costs
+the battery next to nothing. The round button at the top right steps through
+all four. The choice is saved with the rest of the settings, so every device
+follows it.
 
 ## History and export
 
@@ -91,7 +102,7 @@ more tap:
 | **What** | *Every entry* — a CSV with one row per entry and **one column per field**, so "Poop colour" can be filtered and "Weight (kg)" charted. *Day by day* — a CSV with one row per baby per day: entries, feeds, volume, feeds without a volume, nursing minutes, wet and dirty diapers, sleeps, sleep hours, longest sleep, pumping, and a count for every other button. *JSON* — everything exactly as stored, with the field definitions beside it, for a program |
 | **How far back** | All time (the default), 7, 30 or 90 days, your own two dates, or — from History — exactly the range on screen |
 | **Whose** | This baby, or every baby (only asked when there is more than one) |
-| **Which entries** | Everything, or any set of buttons — plus Milestones and ticked-off tasks |
+| **Which entries** | Everything, or any set of buttons — plus Milestones, doctor visits and ticked-off tasks |
 
 The spreadsheet files are UTF-8 with a byte-order mark, so Excel reads the
 emoji and accented names. Dates and times are the device's local time in two
@@ -155,6 +166,83 @@ on its day in History and on the calendar, and can be exported with everything
 else. There are no photos: the app stores plain text and nothing else, and a
 diary entry is words.
 
+## Doctor visits
+
+A visit to the pediatrician, a vaccination appointment, a trip to urgent care:
+one entry that holds who you saw, what was given, what was checked and what
+you were told — and puts the next appointment on the calendar.
+
+**Record one** from the **🩺 Doctor visit** card at the foot of the Track
+screen, from **Diary → Health**, or from the appointment itself on the day
+(below). The form is short until you open it — kind, day and doctor are a
+complete entry — and everything else is folded under a heading:
+
+- **What kind** — check-up, vaccination, sick visit, specialist, urgent care,
+  dentist or other. That is the entry's title.
+- **When**, with a time if you want one. A visit is a record, so the day cannot
+  be in the future; for that, plan it.
+- **Doctor** and **clinic**. Names you have used before are offered as one-tap
+  buttons.
+- **💉 Vaccinations given** — tick the ones given at this visit: hepatitis B,
+  rotavirus, DTaP, Hib, polio, pneumococcal, the combined 6-in-1 and 5-in-1,
+  meningococcal B and ACWY, flu, MMR, chickenpox, MMRV, hepatitis A, BCG, the
+  RSV antibody and COVID-19. Anything else is typed in as the booklet names
+  it. A line under the list says in plain words what the ticked ones are for.
+- **🔬 Tests and checks** — heel prick, hearing, jaundice, heart screening,
+  hips, eyes, a developmental check, blood, iron, lead, urine, a swab, ears,
+  allergy, ultrasound, X-ray, or one of your own.
+- **📏 Measurements** — weight, length and head circumference, in whichever
+  units the app is set to show. They are also saved as a **Growth** entry, so
+  the growth curves get the point without typing it twice; edit them on the
+  visit later and that entry follows.
+- **📝 What the doctor said** — a large box for the after-visit summary:
+  paste it from the clinic's patient portal, or type what you were told —
+  results, advice, prescriptions. A second box is for your own notes.
+- **🗓️ Next visit** — a day (in two weeks, a month, two, three or six months,
+  or a date), an optional time and what it is for. Saving puts it on the
+  calendar.
+
+> **The lists are names, not a schedule.** There is not an age, an interval or
+> a number of doses anywhere in them, and there will not be. Which vaccines a
+> baby is given, and when, is set by the programme of the country you live in
+> and by your doctor, and it differs from place to place and year to year. The
+> app records what *was* given. It never says what is due, never marks anything
+> as late or missing, and offers no opinion on a result.
+
+**Diary → Health** reads it all back:
+
+- **Appointments** — the ones still ahead, soonest first, and any whose day
+  passed with no visit written down, each with a **Record** button. A passed
+  one is not called missed: from here nobody can tell whether it was moved,
+  cancelled or simply not written down.
+- **Vaccinations given** — one line per vaccine, with the date of every dose
+  and how old the baby was. Doses are numbered from the record itself — the
+  second entry naming DTaP is the second dose — so correcting a date or adding
+  one that was forgotten renumbers nothing by hand.
+- **Tests and checks**, the same way, folded.
+- **Visits**, newest first. Tap one to change it.
+
+**🖨️ Printable health record** saves vaccinations, tests and every visit as
+one self-contained page, for a new doctor, a daycare form or a trip abroad. It
+is a parent's own record and says so; it is not an official immunisation
+certificate. **⬇️ Export the visits** opens the export sheet with doctor
+visits already picked: one row per visit, with the vaccines in one cell.
+
+**An appointment** is planned with **🗓️ Plan a visit** (or **Plan** on the
+Track card, or **➕ Plan something → 🩺 Doctor visit** on the calendar). It
+appears on the calendar and in **Today's plan** like any other task, and its
+button says **🩺 Record**: that opens the visit form with the day, the time
+and the reason filled in, and saving the visit ticks the appointment off. If
+the visit turns out to have happened on another day, the appointment moves
+there with it. The app mentions an appointment once the day before and once on
+the day, on any device that has it open — see the note on reminders under
+[Plan](#plan-the-calendar-and-alarms).
+
+A visit is an ordinary entry in the log: it is in every backup, on its day in
+History (and found there by a doctor's name or a vaccine's), and left out of
+Statistics. The **Doctor visit card** switch under **Setup → Look & feel**
+takes the card off the Track screen; the Health page stays.
+
 ## Plan: the calendar and alarms
 
 Two kinds of reminder behind one tab, with a switch between them. An **alarm**
@@ -167,17 +255,17 @@ be ticked.
 
 A month at a time. Each day carries a mark for every task that falls on it —
 filled when done, hollow when still to do, a grey square when the day passed
-without it — a ⭐ where the diary has a milestone, and a 🎂 on the day the baby
-turns another month. Tap a day and its agenda opens underneath; **📖 n logged**
+without it — a ⭐ where the diary has a milestone, a 🩺 where a doctor visit was
+recorded, and a 🎂 on the day the baby turns another month. Tap a day and its agenda opens underneath; **📖 n logged**
 there opens that day in History. The week starts on Sunday or Monday according
 to your browser's region.
 
 **➕ Plan something** asks:
 
 - **What** — one of your buttons (Bath, Medicine, Growth, a button you made),
-  or *something of my own* with a name and a picture. A dozen common ones —
-  cut nails, vitamin D drops, a doctor's appointment, a vaccination, tummy
-  time — fill in with one tap.
+  a **doctor visit** (see [Doctor visits](#doctor-visits)), or *something of
+  my own* with a name and a picture. A dozen common ones — cut nails, vitamin D
+  drops, tummy time — fill in with one tap.
 - **When** — a day, and optionally a time.
 - **Repeats** — once, every *N* days, weekly on the weekdays you pick, or
   monthly (on the 31st means the last day of a shorter month). A repeating
@@ -196,8 +284,8 @@ log. A task of your own is ticked with **✓ Done**, which writes one entry —
 there is no second record of what was done to drift out of step with the log.
 
 Under the calendar: **Still to do** holds a one-off that was never ticked
-(until it is done or deleted) and the latest miss of a repeating task of your
-own — one line, not a queue. **Coming up** shows each schedule once, at its
+(until it is done or deleted), a doctor's appointment nobody has recorded yet,
+and the latest miss of a repeating task of your own — one line, not a queue. **Coming up** shows each schedule once, at its
 next turn within a month. **Everything scheduled** is the full list, for
 editing. Tapping a task's picture edits its schedule.
 
@@ -716,7 +804,7 @@ simplest backup there is.
 | --- | --- | --- |
 | `GET` | `/api/state?babyId=&days=` | Everything the UI needs in one call; `days` is 1–90, default 7. Sends at most 200 entries per day of the range (never fewer than 1000), with `eventsTruncated: true` when it had to leave some out |
 | `GET` | `/api/stream` | Server-sent events; pushes on every change |
-| `GET` | `/api/events?babyId=&typeId=&since=&until=&limit=` | List entries, newest first (`limit` defaults to 500). `since` and `until` are ISO instants, both inclusive. Diary milestones are entries of type `milestone`, ticked-off tasks of type `task` |
+| `GET` | `/api/events?babyId=&typeId=&since=&until=&limit=` | List entries, newest first (`limit` defaults to 500). `since` and `until` are ISO instants, both inclusive. Diary milestones are entries of type `milestone`, doctor visits of type `visit`, ticked-off tasks of type `task` |
 | `POST` | `/api/events` | Create an entry — `typeId` and `babyId` required; answers `201 {event, rev}` |
 | `PATCH`/`DELETE` | `/api/events/:id` | Edit / remove an entry |
 | `PUT` | `/api/config` | Replace the whole config. It carries a `configRev`; send back the one you edited and a stale copy gets `409 {code: "config-stale", config, configRev}` with nothing written. A body without `configRev` is not checked |

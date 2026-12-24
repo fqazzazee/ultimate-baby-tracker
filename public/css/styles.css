@@ -1,7 +1,8 @@
 /* ============================================================================
    Ultimate Baby Tracker - theme tokens, layout, components.
-   Themes are driven by [data-theme="light"|"dark"] on <html>; "auto" is
-   resolved to one of those by app.js so there is only one set of rules.
+   Themes are driven by [data-theme="light"|"dark"|"oled"] on <html>; "auto"
+   is resolved to light or dark by app.js so there is only one set of rules.
+   "oled" is the dark theme with its tokens re-pointed at true black.
    ========================================================================== */
 
 :root {
@@ -68,7 +69,8 @@
   color-scheme: light;
 }
 
-[data-theme='dark'] {
+[data-theme='dark'],
+[data-theme='oled'] {
   --pink: #e78bab;
   --sky: #7db4e6;
   --mint: #6bc4ad;
@@ -102,6 +104,39 @@
   --viz-2: #d95926;
 
   color-scheme: dark;
+}
+
+/* OLED: the dark theme on true black.
+
+   On an OLED panel a black pixel is a pixel that is off, so the page itself
+   costs nothing to show and gives off no glow in a dark room - which is where
+   this app is read, at 3 a.m., by somebody trying not to wake up properly.
+
+   Only tokens change. Three things follow from "the background is #000":
+
+   - The nursery blobs go. A soft tint behind everything is exactly the grey
+     haze this theme exists to remove.
+   - Shadows cannot be seen on black, so a card would have no edge at all.
+     The shadow tokens become a one-pixel hairline instead, which gives every
+     raised thing its outline without a rule per component.
+   - Text steps down from near-white. Pure white on pure black smears on
+     these panels when the page scrolls, and is harsher than it needs to be. */
+[data-theme='oled'] {
+  --bg: #000000;
+  --bg-blob-1: transparent;
+  --bg-blob-2: transparent;
+  --bg-blob-3: transparent;
+
+  --surface: #0b0b0e;
+  --surface-2: #141418;
+  --surface-3: #1e1e24;
+  --text: #e6e3ec;
+  --muted: #918b9d;
+  --line: #24242b;
+
+  --shadow-sm: 0 0 0 1px #1c1c22;
+  --shadow: 0 0 0 1px #1f1f26;
+  --shadow-lg: 0 0 0 1px #2a2a33, 0 18px 44px rgba(0, 0, 0, 0.85);
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -1290,3 +1325,29 @@ details.fold > summary:focus-visible { outline: none; box-shadow: var(--ring); }
 
 /* The empty track each day's bars sit on in the day-pattern chart. */
 .viz-track { fill: var(--surface-2); }
+
+
+/* ------------------------------------------------------------------------
+   Doctor visits (Diary → Health, and the visit form)
+   ------------------------------------------------------------------------ */
+
+.pill-row { display: flex; flex-wrap: wrap; gap: var(--sp-1); margin-top: var(--sp-1); }
+
+/* The doctor's summary can be a page long; a row in a list shows the start of
+   it and the visit itself holds the rest. Line breaks in it are kept. */
+.moment .note.clamp {
+  white-space: pre-line;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+  overflow: hidden;
+}
+
+/* Four views in the Diary's switch: let the labels shrink before they wrap. */
+@media (max-width: 420px) {
+  .seg.four button { padding-left: var(--sp-1); padding-right: var(--sp-1); font-size: 0.88rem; }
+}
+
+.sheet details.fold { margin-bottom: var(--sp-3); }
+.sheet details.fold > summary { font-weight: 800; }

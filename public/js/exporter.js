@@ -100,7 +100,10 @@ export function exportableTypes(cfg) {
 }
 
 /** Keys an entry carries that are bookkeeping rather than something recorded. */
-const INTERNAL_KEYS = new Set(['taskId', 'taskDue', 'emoji', 'key', 'category', 'firstSide']);
+const INTERNAL_KEYS = new Set([
+  'taskId', 'taskDue', 'emoji', 'key', 'category', 'firstSide',
+  'kind', 'timed', 'growthId', 'nextTaskId', 'nextTime', 'nextTitle',
+]);
 
 /**
  * A number as this export writes it: converted, and rounded to what the unit
@@ -155,6 +158,8 @@ function fieldCell(field, value, system) {
   if (field.type === 'toggle') return value ? 'yes' : '';
   if (field.type === 'number') return shownNumber(value, field.unit || '', system);
   if (field.type === 'duration') return Number.isFinite(Number(value)) ? Number(value) : '';
+  // A list - the vaccines given at a visit - is one cell, not a column each.
+  if (Array.isArray(value)) return value.join('; ');
   return String(value);
 }
 

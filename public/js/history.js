@@ -109,7 +109,8 @@ export async function loadHistory() {
 function haystack(e, cfg) {
   const type = typeOf(cfg, e.typeId);
   const preset = (type.presets || []).find((p) => p.id === e.presetId);
-  const values = Object.values(e.data || {})
+  // Lists count too: a visit is found by the name of a vaccine given at it.
+  const values = Object.values(e.data || {}).flat()
     .filter((v) => typeof v === 'string' || typeof v === 'number');
   return [
     type.label, preset?.label, ...values, e.note, userOf(cfg, e.userId)?.name,
