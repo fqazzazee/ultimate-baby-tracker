@@ -11,6 +11,8 @@ import {
   typeOf, userOf, toneStyle, activeTypes, trackedMetrics, summarize, alertFor, iconOf,
 } from './ui.js';
 import { todaysPlan, taskRow } from './calendar.js';
+import { visitCard } from './health.js';
+import { isVisit, visitLine } from './visits.js';
 import {
   nutritionOn, shownNutrients, totalNutrients, fmtNutrient, isIntake,
   referenceFor, referenceLine, nutrientMeta, tidy, milkFor, milkTypeIds,
@@ -539,6 +541,7 @@ export function renderTrack() {
       <section class="col-log">
         <div class="section-title">Tap to log</div>
         ${activeTypes(cfg).map(typeCard).join('')}
+        ${visitCard()}
       </section>
       ${recent ? `<section class="col-recent">${recent}</section>` : ''}
     </div>`;
@@ -576,8 +579,9 @@ function entryRow(e, cfg, { ago = true } = {}) {
   let title;
   if (type.system) {
     const word = e.data?.key === 'word';
+    const line = isVisit(e) ? visitLine(e) : '';
     title = `${esc(word ? `“${e.data?.title || ''}”` : e.data?.title || type.label)}
-      <span class="muted" style="font-weight:600">${esc(word ? 'New word' : type.label)}${e.note ? ` · ${esc(e.note)}` : ''}</span>`;
+      <span class="muted" style="font-weight:600">${esc(word ? 'New word' : type.label)}${line ? ` · ${esc(line)}` : ''}${e.note ? ` · ${esc(e.note)}` : ''}</span>`;
   } else {
     const detail = summarize(e, type, cfg);
     title = `${esc(type.label)}${detail ? ` <span class="muted" style="font-weight:600">${detail}</span>` : ''}`;

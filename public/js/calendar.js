@@ -40,14 +40,18 @@ import {
 } from './schedule.js';
 
 import { isMilestone, monthBirthday } from './milestones.js';
+import { VISIT_TYPE, isVisit, isVisitTask, visitLine } from './visits.js';
+import { openVisitSheet } from './health.js';
 
 /** Things parents schedule, offered as one-tap starting points. */
 const SUGGESTIONS = [
   { emoji: '✂️', title: 'Cut nails' },
   { emoji: '🛁', title: 'Bath' },
   { emoji: '☀️', title: 'Vitamin D drops' },
-  { emoji: '🩺', title: 'Doctor’s appointment' },
-  { emoji: '💉', title: 'Vaccination' },
+  // These two are appointments: they pick the doctor-visit kind, so the day
+  // is ticked off by recording the visit rather than by a bare "Done".
+  { emoji: '🩺', title: 'Check-up', visit: true },
+  { emoji: '💉', title: 'Vaccination', visit: true },
   { emoji: '⚖️', title: 'Weigh' },
   { emoji: '🧴', title: 'Moisturise' },
   { emoji: '🪥', title: 'Clean gums / brush teeth' },
@@ -156,7 +160,10 @@ function taskLook(task, cfg) {
 function overdue(cfg, index, today) {
   const out = [];
   for (const task of tasksOf(cfg)) {
-    if (task.typeId || !appliesTo(task, state.babyId)) continue;
+    // An appointment is the exception among schedules tied to a kind of entry:
+    // a visit is recorded with its own date, so one written down late still
+    // lands on the day it happened, and until then it is worth asking about.
+    if ((task.typeId && !isVisitTask(task)) || !appliesTo(task, state.babyId)) continue;
     if ((task.repeat || 'none') === 'none') {
       if (task.start < today && occursOn(task, task.start)
         && !completionOf(task, task.start, state.babyId, index)) {
@@ -223,6 +230,8 @@ export function taskRow(item, cfg, { showDay = false } = {}) {
       title="Open the entry that ticked this off">✓ ${item.event ? esc(fmtTime(item.event.at)) : 'done'}${who ? ` · ${esc(who.name)}` : ''}</button>`;
   } else if (key > today) {
     action = '<span class="small muted">ahead</span>';
+  } else if (isVisitTask(task)) {
+    action = `<button class="btn sm primary" data-act="task-done" data-id="${esc(task.id)}" data-day="${esc(key)}">🩺 Record</button>`;
   } else if (task.typeId && key < today) {
     action = '<span class="small muted">not logged</span>';
   } else {
@@ -244,7 +253,7 @@ export function taskRow(item, cfg, { showDay = false } = {}) {
 
 /* --------------------------------------------------------------- calendar */
 
-function monthHTML(cfg, baby, index, milestoneDays) {
+function monthHTML(cfg, baby, index, milestoneDays, visitDays = new Set()) {
   const first = weekStart();
   const month = planMonth();
   const grid = monthGrid(month, first);
@@ -265,6 +274,7 @@ function monthHTML(cfg, baby, index, milestoneDays) {
   const cells = grid.map(({ key, inMonth }) => {
     const list = byDay.get(key) || [];
     const stars = milestoneDays.get(key) || 0;
+    const seen = visitDays.has(key);
     const cake = baby?.birthDate ? monthBirthday(baby.birthDate, parseDay(key)) : 0;
     // Three marks at most, then a count: a cell is a thumb wide.
     const marks = list.slice(0, 3).map((it) => `<i class="mark ${it.state}"></i>`).join('');
@@ -273,6 +283,7 @@ function monthHTML(cfg, baby, index, milestoneDays) {
       parseDay(key).toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' }),
       list.length ? `${list.length} planned, ${list.filter((it) => it.state === 'done').length} done` : '',
       stars ? `${stars} milestone${stars === 1 ? '' : 's'}` : '',
+      seen ? 'doctor visit' : '',
       cake ? `${cake} month${cake === 1 ? '' : 's'} old` : '',
     ].filter(Boolean).join(', ');
     return `
@@ -280,7 +291,7 @@ function monthHTML(cfg, baby, index, milestoneDays) {
         data-act="plan-day" data-day="${key}" aria-pressed="${key === selected}" aria-label="${esc(label)}">
         <span class="n">${Number(key.slice(8, 10))}</span>
         <span class="marks">${marks}${more}</span>
-        ${stars || cake ? `<span class="flags">${cake ? '🎂' : ''}${stars ? '⭐' : ''}</span>` : ''}
+        ${stars || cake || seen ? `<span class="flags">${cake ? '🎂' : ''}${seen ? '🩺' : ''}${stars ? '⭐' : ''}</span>` : ''}
       </button>`;
   }).join('');
 
@@ -305,6 +316,7 @@ function monthHTML(cfg, baby, index, milestoneDays) {
         <span><i class="mark due"></i> to do</span>
         <span><i class="mark missed"></i> missed</span>
         <span>⭐ milestone</span>
+        ${grid.some((g) => visitDays.has(g.key)) ? '<span>🩺 doctor visit</span>' : ''}
         ${baby?.birthDate ? '<span>🎂 a month older</span>' : ''}
       </div>
     </div>`;
@@ -318,7 +330,11 @@ function dayHTML(cfg, baby, index, events) {
   });
   const dayEvents = events.filter((e) => dayKeyOf(e.at) === key);
   const stars = dayEvents.filter(isMilestone);
-  const logged = dayEvents.filter((e) => !isMilestone(e) && e.typeId !== TASK_TYPE).length;
+  // A visit that answers an appointment is already on its row, ticked; one
+  // recorded without an appointment gets a row of its own.
+  const answered = new Set(list.map((it) => it.event?.id).filter(Boolean));
+  const seen = dayEvents.filter((e) => isVisit(e) && !answered.has(e.id));
+  const logged = dayEvents.filter((e) => !isMilestone(e) && !isVisit(e) && e.typeId !== TASK_TYPE).length;
   const cake = baby?.birthDate ? monthBirthday(baby.birthDate, parseDay(key)) : 0;
   const title = parseDay(key).toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' });
 
@@ -333,8 +349,14 @@ function dayHTML(cfg, baby, index, events) {
         <div class="grow"><b>${esc(e.data?.key === 'word' ? `“${e.data?.title || ''}”` : e.data?.title || 'Milestone')}</b>
           <div class="small muted">In the diary${e.note ? ` · ${esc(e.note)}` : ''}</div></div>
       </div>`).join('')}
+    ${seen.map((e) => `
+      <div class="list-item" data-act="edit-event" data-id="${esc(e.id)}" role="button" tabindex="0" style="${toneStyle('sky')}">
+        <div style="font-size:1.5rem">${esc(e.data?.emoji || '🩺')}</div>
+        <div class="grow"><b>${esc(e.data?.title || 'Doctor visit')}</b>
+          <div class="small muted">${esc(visitLine(e) || 'Doctor visit')}</div></div>
+      </div>`).join('')}
     ${list.map((it) => taskRow(it, cfg)).join('')}
-    ${!list.length && !stars.length && !cake ? '<p class="small muted" style="margin:0 4px 10px">Nothing planned for this day.</p>' : ''}
+    ${!list.length && !stars.length && !seen.length && !cake ? '<p class="small muted" style="margin:0 4px 10px">Nothing planned for this day.</p>' : ''}
     <div class="row" style="gap:8px;margin-top:4px">
       <button class="btn primary" style="flex:1" data-act="add-task" data-day="${key}">➕ Plan something</button>
       ${logged && key <= today ? `<button class="btn" style="flex:1" data-act="history-day" data-day="${key}">📖 ${logged} logged</button>` : ''}
@@ -408,7 +430,9 @@ export function renderPlan(alarmsBody = () => '') {
   const events = eventsInHand();
   const index = indexCompletions(events);
   const milestoneDays = new Map();
+  const visitDays = new Set();
   for (const e of events) {
+    if (isVisit(e)) visitDays.add(dayKeyOf(e.at));
     if (!isMilestone(e)) continue;
     const key = dayKeyOf(e.at);
     milestoneDays.set(key, (milestoneDays.get(key) || 0) + 1);
@@ -419,7 +443,7 @@ export function renderPlan(alarmsBody = () => '') {
     <div class="wrap">
       ${seg}
       ${state.plan.error ? `<div class="notice">Could not read the log for this month: ${esc(state.plan.error)}</div>` : ''}
-      ${monthHTML(cfg, baby, index, milestoneDays)}
+      ${monthHTML(cfg, baby, index, milestoneDays, visitDays)}
       ${dayHTML(cfg, baby, index, events)}
       ${listsHTML(cfg, index)}
     </div>`;
@@ -442,6 +466,9 @@ export async function completeTask(taskId, key) {
   if (!task || !baby) return;
   const today = dayKeyOf();
   const day = parseDay(key) ? key : today;
+
+  // An appointment is answered by recording the visit, on the visit's own form.
+  if (isVisitTask(task)) return openVisitSheet({ taskId: task.id, day });
 
   if (task.typeId) {
     if (!cfg.eventTypes.some((t) => t.id === task.typeId)) {
@@ -491,7 +518,7 @@ export async function completeTask(taskId, key) {
 /* ------------------------------------------------------------- task sheet */
 
 /** Add a schedule, or change one. `day` pre-fills the start for a new one. */
-export function openTaskSheet(taskId = null, { day = null } = {}) {
+export function openTaskSheet(taskId = null, { day = null, visit = false } = {}) {
   const cfg = config();
   const existing = taskId ? tasksOf(cfg).find((t) => t.id === taskId) : null;
   const baby = currentBaby();
@@ -499,7 +526,7 @@ export function openTaskSheet(taskId = null, { day = null } = {}) {
   const startDay = existing?.start || (parseDay(day) ? day : dayKeyOf());
 
   const draft = {
-    typeId: existing?.typeId || '',
+    typeId: existing?.typeId || (visit ? VISIT_TYPE : ''),
     presetId: existing?.presetId || '',
     title: existing?.title || '',
     emoji: existing?.emoji || '📌',
@@ -518,10 +545,11 @@ export function openTaskSheet(taskId = null, { day = null } = {}) {
   const body = () => {
     const type = draft.typeId ? typeOf(cfg, draft.typeId) : null;
     const presets = type?.presets?.length > 1 ? type.presets : [];
+    const appointment = draft.typeId === VISIT_TYPE;
     const first = weekStart();
     const order = Array.from({ length: 7 }, (_, i) => (first + i) % 7);
     return `
-    <h3>🗓️ ${existing ? 'Edit schedule' : 'Plan something'}</h3>
+    <h3>${appointment ? '🩺' : '🗓️'} ${existing ? (appointment ? 'Edit appointment' : 'Edit schedule') : (appointment ? 'Plan a doctor visit' : 'Plan something')}</h3>
 
     <label class="field"><span class="lab">What</span>
       <div class="preset-row">
@@ -529,13 +557,24 @@ export function openTaskSheet(taskId = null, { day = null } = {}) {
         ${types.map((t) => `
           <button type="button" class="btn sm" style="${toneStyle(t.tone)}" data-t-type="${esc(t.id)}"
             aria-pressed="${draft.typeId === t.id}">${esc(t.emoji)} ${esc(t.label)}</button>`).join('')}
+        <button type="button" class="btn sm" style="${toneStyle('sky')}" data-t-type="${VISIT_TYPE}"
+          aria-pressed="${appointment}">🩺 Doctor visit</button>
       </div>
-      <span class="small muted">${type
+      <span class="small muted">${appointment
+        ? 'An appointment. On the day, <b>Record</b> opens the visit form — vaccinations, tests, what the doctor said.'
+        : type
         ? `Ticked off whenever <b>${esc(type.label)}</b> is logged that day — from here or from the Track screen.`
         : 'Pick one of your buttons to plan something you already track, or write your own.'}</span>
     </label>
 
-    ${type ? (presets.length ? `
+    ${appointment ? `
+    <label class="field"><span class="lab">What for (optional)</span>
+      <input type="text" data-t="title" maxlength="60" value="${esc(draft.title)}" placeholder="Six-month check-up">
+      <div class="preset-row" style="margin-top:8px">
+        ${['Check-up', 'Vaccination', 'Follow-up', 'Specialist', 'Dentist'].map((s) => `
+          <button type="button" class="btn sm" data-t-title="${esc(s)}">${esc(s)}</button>`).join('')}
+      </div>
+    </label>` : type ? (presets.length ? `
     <label class="field"><span class="lab">Which</span>
       <div class="preset-row">
         ${presets.map((p) => `
@@ -614,7 +653,7 @@ export function openTaskSheet(taskId = null, { day = null } = {}) {
     </label>` : ''}
 
     <label class="field"><span class="lab">Note</span>
-      <input type="text" data-t="note" maxlength="120" value="${esc(draft.note)}" placeholder="Bring the red book">
+      <input type="text" data-t="note" maxlength="120" value="${esc(draft.note)}" placeholder="${appointment ? 'Dr. Patel · bring the vaccination booklet' : 'Bring the red book'}">
     </label>
 
     <div class="sheet-actions">
@@ -653,9 +692,21 @@ export function openTaskSheet(taskId = null, { day = null } = {}) {
       if ('tDelete' in ds) return remove();
       let changed = true;
       read(sheet);
-      if ('tType' in ds) { draft.typeId = ds.tType; draft.presetId = ''; }
+      if ('tType' in ds) {
+        // Leaving or entering the appointment kind starts its name afresh: a
+        // nail trim is not what a doctor visit is for.
+        if ((ds.tType === VISIT_TYPE) !== (draft.typeId === VISIT_TYPE)) draft.title = '';
+        draft.typeId = ds.tType;
+        draft.presetId = '';
+      }
       else if ('tPreset' in ds) draft.presetId = ds.tPreset;
-      else if ('tSuggest' in ds) { const s = SUGGESTIONS[Number(ds.tSuggest)]; draft.title = s.title; draft.emoji = s.emoji; }
+      else if ('tTitle' in ds) draft.title = ds.tTitle;
+      else if ('tSuggest' in ds) {
+        const s = SUGGESTIONS[Number(ds.tSuggest)];
+        draft.title = s.title;
+        draft.emoji = s.emoji;
+        if (s.visit) { draft.typeId = VISIT_TYPE; draft.presetId = ''; }
+      }
       else if ('tEmoji' in ds) draft.emoji = ds.tEmoji;
       else if ('tBaby' in ds) draft.babyId = ds.tBaby;
       else if ('tRepeat' in ds) draft.repeat = ds.tRepeat;
@@ -682,7 +733,9 @@ export function openTaskSheet(taskId = null, { day = null } = {}) {
       const type = draft.typeId ? typeOf(cfg, draft.typeId) : null;
       const task = {
         id: existing?.id || uid('task'),
-        title: draft.typeId ? '' : draft.title.trim(),
+        // An appointment keeps what it is for; a schedule tied to a button is
+        // named by its button.
+        title: draft.typeId && draft.typeId !== VISIT_TYPE ? '' : draft.title.trim(),
         emoji: draft.typeId ? '' : draft.emoji,
         typeId: draft.typeId || null,
         presetId: draft.typeId ? (draft.presetId || type?.presets?.[0]?.id || null) : null,
@@ -696,6 +749,16 @@ export function openTaskSheet(taskId = null, { day = null } = {}) {
         remind: draft.remind !== false,
         note: draft.note.trim(),
       };
+      // An appointment typed in a moment ago is not news to the device it was
+      // typed on, so that one is not told about it again today.
+      if (isVisitTask(task)) {
+        const today = dayKeyOf();
+        const stored = store.get(REMINDED_KEY, {});
+        const said = stored && typeof stored === 'object' ? stored : {};
+        said[`${task.id}|eve|${today}`] = Date.now();
+        said[`${task.id}|day|${today}`] = Date.now();
+        store.set(REMINDED_KEY, said);
+      }
       closeSheet();
       sound.play('success');
       // Land on the day it was planned for, so the new mark is on screen.
@@ -741,12 +804,16 @@ let lastCheck = 0;
  * entries this page holds. A task set for one particular other baby is
  * therefore reminded regardless; one set for "every baby" is reminded for the
  * baby in view.
+ *
+ * A doctor's appointment is told differently, because hearing about one at the
+ * minute it starts is no use to anybody: it is mentioned once the day before,
+ * and once on the day from whenever the app is first open - time or no time.
  */
 export function checkTaskReminders(now = Date.now()) {
   if (now - lastCheck < 20_000) return;
   lastCheck = now;
   const cfg = config();
-  const tasks = tasksOf(cfg).filter((t) => t.time && t.remind !== false);
+  const tasks = tasksOf(cfg).filter((t) => t.remind !== false && (t.time || isVisitTask(t)));
   if (!tasks.length || !cfg.babies?.length) return;
 
   const today = dayKeyOf(new Date(now));
@@ -759,7 +826,44 @@ export function checkTaskReminders(now = Date.now()) {
   }
 
   let index = null;
+  const tomorrow = addDaysKey(today, 1);
   for (const task of tasks) {
+    if (isVisitTask(task)) {
+      const when = occursOn(task, today) ? today : occursOn(task, tomorrow) ? tomorrow : null;
+      if (!when) continue;
+      const mark = `${task.id}|${when === today ? 'day' : 'eve'}|${today}`;
+      if (said[mark]) continue;
+      const forOther = task.babyId && task.babyId !== 'all' && task.babyId !== state.babyId;
+      if (when === today) {
+        const at = task.time ? instantOf(today, task.time)?.getTime() : null;
+        if (at && now - at > REMIND_WINDOW_MS) continue;
+        if (!forOther) {
+          index = index || indexCompletions(eventsInHand());
+          if (completionOf(task, today, state.babyId, index)) continue;
+        }
+      }
+      said[mark] = now;
+      dirty = true;
+      const look = taskLook(task, cfg);
+      const baby = cfg.babies.find((b) => b.id === (forOther ? task.babyId : state.babyId));
+      const clock = clockOf(task.time);
+      const line = `${when === today ? 'today' : 'tomorrow'}${clock ? ` at ${clock}` : ''}`;
+      sound.play('ding');
+      toast({
+        icon: look.emoji,
+        text: `<b>${esc(look.title)}</b> · ${esc(line)}${baby && cfg.babies.length > 1 ? ` · ${esc(baby.name)}` : ''}${task.note ? ` · ${esc(task.note)}` : ''}`,
+        tone: 'sky',
+        ms: 15000,
+        actions: when === today && !forOther ? [{ label: 'Record', run: () => completeTask(task.id, today) }] : [],
+      });
+      if (document.hidden && notifyState() === 'granted') {
+        showAlarm(`${look.emoji} ${look.title}`, {
+          body: `${baby ? `${baby.name} — ` : ''}${line}.${task.note ? ` ${task.note}` : ''}`,
+          tag: `task-${mark}`,
+        });
+      }
+      continue;
+    }
     if (!occursOn(task, today)) continue;
     const at = instantOf(today, task.time)?.getTime();
     if (!at || now < at || now - at > REMIND_WINDOW_MS) continue;

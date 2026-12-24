@@ -8,6 +8,7 @@ import {
 import { milkEnabled, milkTypeIds, findMilk } from './nutrition.js';
 import { MILESTONE_TYPE } from './milestones.js';
 import { TASK_TYPE } from './schedule.js';
+import { VISIT_TYPE, visitLine } from './visits.js';
 
 export const TONES = ['pink', 'sky', 'mint', 'lemon', 'lavender', 'peach'];
 
@@ -30,17 +31,23 @@ export const byId = (list, id) => (list || []).find((x) => x.id === id) || null;
 /**
  * Entry types the app itself writes, which are not buttons.
  *
- * A milestone in the Diary and a ticked-off task in the calendar are both
- * ordinary entries in the journal - that is what puts them in History, in a
- * backup and in an export with no new plumbing - but neither is something to
- * tap on the Track screen, reorder in Setup or point an alarm at. So they are
- * described here rather than in `config.eventTypes`: nothing to migrate, and
- * nothing for somebody to delete by accident and orphan a diary with.
+ * A milestone in the Diary, a ticked-off task in the calendar and a doctor
+ * visit are all ordinary entries in the journal - that is what puts them in
+ * History, in a backup and in an export with no new plumbing - but none is
+ * something to log in one tap, reorder in Setup or point an alarm at. So they
+ * are described here rather than in `config.eventTypes`: nothing to migrate,
+ * and nothing for somebody to delete by accident and orphan a diary with.
  *
- * Both carry their own `title` and `emoji` in the entry's data, so a row reads
+ * Each carries its own `title` and `emoji` in the entry's data, so a row reads
  * "😊 First smile · Milestone" from the entry alone. The field has the same key
- * and the same label on both, so an export puts the two in one "Title" column
- * rather than filing a nail trim under a heading that says "Moment".
+ * and the same label on all of them, so an export puts them in one "Title"
+ * column rather than filing a nail trim under a heading that says "Moment".
+ *
+ * A visit's fields are listed for the export's sake - they are its columns.
+ * The form it is written on is its own (health.js), because two of them are
+ * lists and one is a page of text, which the field renderer does not do. Its
+ * measurements share their keys and units with the Growth button's, so a
+ * spreadsheet gets one Weight column, not two.
  */
 export const SYSTEM_TYPES = {
   [MILESTONE_TYPE]: {
@@ -50,6 +57,23 @@ export const SYSTEM_TYPES = {
   [TASK_TYPE]: {
     id: TASK_TYPE, label: 'Done', emoji: '✅', tone: 'mint', system: true, mode: 'form',
     fields: [{ key: 'title', label: 'Title', type: 'text' }], presets: [],
+  },
+  [VISIT_TYPE]: {
+    id: VISIT_TYPE, label: 'Doctor visit', emoji: '🩺', tone: 'sky', system: true, mode: 'form',
+    fields: [
+      { key: 'title', label: 'Title', type: 'text' },
+      { key: 'doctor', label: 'Doctor', type: 'text' },
+      { key: 'place', label: 'Clinic', type: 'text' },
+      { key: 'reason', label: 'Reason', type: 'text' },
+      { key: 'vaccines', label: 'Vaccinations', type: 'text' },
+      { key: 'tests', label: 'Tests and checks', type: 'text' },
+      { key: 'weight', label: 'Weight', type: 'number', unit: 'kg' },
+      { key: 'length', label: 'Length', type: 'number', unit: 'cm' },
+      { key: 'head', label: 'Head circumference', type: 'number', unit: 'cm' },
+      { key: 'summary', label: 'What the doctor said', type: 'text' },
+      { key: 'next', label: 'Next visit', type: 'text' },
+    ],
+    presets: [],
   },
 };
 
@@ -118,6 +142,14 @@ export function summarize(event, type, cfg = null) {
   if (event.typeId === MILESTONE_TYPE && data.key === 'word') {
     return [
       `new word “${esc(data.title || '')}”`,
+      event.note ? `<span class="muted">${esc(event.note)}</span>` : '',
+    ].filter(Boolean).join(' · ');
+  }
+  // A visit is said in a line - who, what was given, what was checked - not
+  // listed field by field with a page of the doctor's notes on the end.
+  if (event.typeId === VISIT_TYPE) {
+    return [
+      esc(visitLine(event)),
       event.note ? `<span class="muted">${esc(event.note)}</span>` : '',
     ].filter(Boolean).join(' · ');
   }

@@ -30,6 +30,8 @@ import {
   checkTaskReminders,
 } from './calendar.js';
 import { MILESTONE_TYPE } from './milestones.js';
+import { VISIT_TYPE } from './visits.js';
+import { openVisitSheet, printHealthRecord } from './health.js';
 import { dayKeyOf, addDaysKey, addMonths, parseDay } from './schedule.js';
 import { unitMix } from './units.js';
 import {
@@ -122,7 +124,7 @@ function viewHTML() {
 function brandRow() {
   const app = state.data?.app || {};
   const theme = settings().theme || 'auto';
-  const icon = theme === 'dark' ? '🌙' : theme === 'light' ? '☀️' : '🌗';
+  const icon = { dark: '🌙', light: '☀️', oled: '🌃' }[theme] || '🌗';
   return `
     <div class="topbar-inner">
       <div class="brand">
@@ -428,7 +430,9 @@ function showHistoryDay(day) {
 
 /** An entry by id, from whichever screen's slice happens to hold it. */
 function findEvent(id) {
-  const pools = [state.data?.events, state.history.events, state.diary.events, state.plan.events];
+  const pools = [
+    state.data?.events, state.history.events, state.diary.events, state.diary.visits, state.plan.events,
+  ];
   for (const pool of pools) {
     const hit = (pool || []).find((x) => x.id === id);
     if (hit) return hit;
@@ -493,7 +497,7 @@ const ACTIONS = {
     if (!next) ensureProfileUnlocked();
   },
   'theme-cycle': () => {
-    const order = ['auto', 'light', 'dark'];
+    const order = ['auto', 'light', 'dark', 'oled'];
     const next = order[(order.indexOf(settings().theme || 'auto') + 1) % order.length];
     saveConfig((cfg) => { cfg.settings.theme = next; });
     applyTheme(next);
@@ -532,6 +536,8 @@ const ACTIONS = {
     if (!ev) return;
     // A milestone has a date and no time, and a sheet of its own to match.
     if (ev.typeId === MILESTONE_TYPE) return openMilestoneSheet({ event: ev });
+    // So has a doctor visit: lists of vaccines and a page of notes.
+    if (ev.typeId === VISIT_TYPE) return openVisitSheet({ event: ev });
     openLogSheet({ event: ev });
   },
   'stop-timer': (el) => stopRunningTimer(el.dataset.id),
@@ -574,6 +580,16 @@ const ACTIONS = {
   'add-word': () => openMilestoneSheet({ word: true }),
   'diary-print': () => printDiary(),
   'diary-export': () => openExportSheet({ types: [MILESTONE_TYPE] }),
+
+  'add-visit': (el) => openVisitSheet({ taskId: el.dataset.task || null, day: el.dataset.day || null }),
+  'plan-visit': () => openTaskSheet(null, { visit: true }),
+  /** The health record lives in the Diary; this is the Track card's way in. */
+  'open-health': () => {
+    state.diaryView = 'health';
+    return goTab('diary');
+  },
+  'visit-print': () => printHealthRecord(),
+  'visit-export': () => openExportSheet({ types: [VISIT_TYPE] }),
 
   'plan-view': (el) => {
     state.planView = el.dataset.view === 'alarms' ? 'alarms' : 'calendar';

@@ -1,7 +1,9 @@
 /**
  * The Diary: a baby book that fills itself in as you go.
  *
- * Three views of one list of milestones (see milestones.js for what one is):
+ * Three views of one list of milestones (see milestones.js for what one is),
+ * and a fourth of the doctor visits (see health.js) - the page of a baby book
+ * that holds the vaccination card:
  *
  *  - TIMELINE - what has been written down, newest first, each with how old
  *    the baby was that day. This is the page people come back to.
@@ -33,6 +35,8 @@ import * as sound from './sound.js';
 import { esc } from './util.js';
 import { toneStyle } from './ui.js';
 import { dayKeyOf, addDaysKey, parseDay } from './schedule.js';
+import { VISIT_TYPE, isVisit } from './visits.js';
+import { healthHTML } from './health.js';
 import {
   MILESTONE_TYPE, CATEGORIES, AGE_BANDS, categoryOf, catalog, catalogItem, bandOf,
   windowText, ageText, ageMonths, achieved, isMilestone, isWord, instantFor,
@@ -42,6 +46,7 @@ export const DIARY_VIEWS = [
   { value: 'timeline', label: 'Timeline' },
   { value: 'upcoming', label: 'Coming up' },
   { value: 'words', label: 'Words' },
+  { value: 'health', label: 'Health' },
 ];
 
 /** Offered for a moment of your own; the catalogue's items bring theirs. */
@@ -50,18 +55,21 @@ const MOMENT_EMOJI = ['🌟', '❤️', '😊', '😂', '🎉', '🎂', '👣', 
 export const diaryScope = () => `${state.babyId || 'all'}`;
 export const diaryKey = () => `${diaryScope()}|${state.data?.rev ?? ''}`;
 
-/** Every milestone for this baby, however long ago. They are few. */
+/** Every milestone and every doctor visit for this baby, however long ago. They are few. */
 export async function loadDiary() {
   const key = diaryKey();
   const scope = diaryScope();
+  const babyId = state.babyId || 'all';
   try {
-    const { events: all } = await api.events({
-      babyId: state.babyId || 'all', typeId: MILESTONE_TYPE, limit: 20000,
-    });
+    const [{ events: all }, { events: seen }] = await Promise.all([
+      api.events({ babyId, typeId: MILESTONE_TYPE, limit: 20000 }),
+      api.events({ babyId, typeId: VISIT_TYPE, limit: 20000 }),
+    ]);
     if (scope !== diaryScope()) return; // another baby was picked meanwhile
     // Filtered again here, for a backend that ignores `typeId`.
     const events = (all || []).filter(isMilestone);
-    state.diary = { key, scope, events, loading: false, error: null };
+    const visits = (seen || []).filter(isVisit);
+    state.diary = { key, scope, events, visits, loading: false, error: null };
   } catch (err) {
     state.diary = { ...state.diary, key, scope, loading: false, error: err.message };
   }
@@ -228,6 +236,8 @@ export function renderDiary() {
   const words = list.filter(isWord).length;
   const moments = list.length - words;
   const age = baby.birthDate ? ageText(baby.birthDate) : '';
+  const health = state.diaryView === 'health';
+  const visits = (state.diary.visits || []).filter((e) => e.babyId === baby.id).length;
 
   let body;
   if (state.diary.error) {
@@ -238,6 +248,8 @@ export function renderDiary() {
     body = upcomingHTML(baby);
   } else if (state.diaryView === 'words') {
     body = wordsHTML(baby);
+  } else if (health) {
+    body = healthHTML(baby);
   } else {
     body = timelineHTML(baby);
   }
@@ -252,7 +264,8 @@ export function renderDiary() {
             <h2>${esc(baby.name)}'s diary</h2>
             <div class="muted small">${esc(age || 'Add a birthday in Setup for ages')}</div>
             <div class="small" style="margin-top:4px">
-              ${moments} moment${moments === 1 ? '' : 's'} · ${words} word${words === 1 ? '' : 's'}
+              ${moments} moment${moments === 1 ? '' : 's'} · ${words} word${words === 1 ? '' : 's'}${
+                visits ? ` · ${visits} doctor visit${visits === 1 ? '' : 's'}` : ''}
             </div>
           </div>
         </div>
@@ -262,7 +275,7 @@ export function renderDiary() {
         </div>
       </div>
 
-      <div class="seg" style="margin-bottom:12px">
+      <div class="seg four" style="margin-bottom:12px">
         ${DIARY_VIEWS.map((v) => `
           <button data-act="diary-view" data-view="${v.value}"
             aria-pressed="${state.diaryView === v.value}">${v.label}</button>`).join('')}
@@ -270,7 +283,7 @@ export function renderDiary() {
 
       ${body}
 
-      ${list.length ? `
+      ${list.length && !health ? `
         <div class="btn-stack" style="margin-top:16px">
           <button class="btn wide stacked" data-act="diary-print">🖨️ Printable diary<span class="small muted">One page to print or keep, with every moment and word</span></button>
           <button class="btn wide stacked" data-act="diary-export">⬇️ Export the diary<span class="small muted">A spreadsheet of the moments</span></button>

@@ -36,7 +36,7 @@ export const state = {
   // The Diary: every milestone ever written down for this baby.
   diaryView: 'timeline',
   diaryCat: 'all',
-  diary: { key: null, scope: null, events: [], loading: true, error: null },
+  diary: { key: null, scope: null, events: [], visits: [], loading: true, error: null },
   // The Plan tab: the calendar and, one level down, the alarms. Its slice is
   // the month on screen, for ticking off what was done on each day of it.
   planView: store.get('planView', 'calendar'),
@@ -207,7 +207,7 @@ let themeMedia = null;
 
 export function applyTheme(pref) {
   const resolve = () => {
-    if (pref === 'light' || pref === 'dark') return pref;
+    if (pref === 'light' || pref === 'dark' || pref === 'oled') return pref;
     return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
   };
   document.documentElement.dataset.theme = resolve();
