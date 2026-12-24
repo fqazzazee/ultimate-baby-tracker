@@ -3,9 +3,11 @@
 import { esc, fmtMinutes, fmtCompound } from './util.js';
 import {
   unitSystem, displayUnit, toDisplay, fromDisplay, roundCanonical, decimalsFor,
-  stepFor, fmtQty,
+  stepFor, fmtQty, isCompound, splitPounds, joinPounds,
 } from './units.js';
 import { milkEnabled, milkTypeIds, findMilk } from './nutrition.js';
+import { MILESTONE_TYPE } from './milestones.js';
+import { TASK_TYPE } from './schedule.js';
 
 export const TONES = ['pink', 'sky', 'mint', 'lemon', 'lavender', 'peach'];
 
@@ -25,8 +27,45 @@ export function toneStyle(tone) {
 
 export const byId = (list, id) => (list || []).find((x) => x.id === id) || null;
 
+/**
+ * Entry types the app itself writes, which are not buttons.
+ *
+ * A milestone in the Diary and a ticked-off task in the calendar are both
+ * ordinary entries in the journal - that is what puts them in History, in a
+ * backup and in an export with no new plumbing - but neither is something to
+ * tap on the Track screen, reorder in Setup or point an alarm at. So they are
+ * described here rather than in `config.eventTypes`: nothing to migrate, and
+ * nothing for somebody to delete by accident and orphan a diary with.
+ *
+ * Both carry their own `title` and `emoji` in the entry's data, so a row reads
+ * "😊 First smile · Milestone" from the entry alone. The field has the same key
+ * and the same label on both, so an export puts the two in one "Title" column
+ * rather than filing a nail trim under a heading that says "Moment".
+ */
+export const SYSTEM_TYPES = {
+  [MILESTONE_TYPE]: {
+    id: MILESTONE_TYPE, label: 'Milestone', emoji: '🌟', tone: 'lemon', system: true, mode: 'form',
+    fields: [{ key: 'title', label: 'Title', type: 'text' }], presets: [],
+  },
+  [TASK_TYPE]: {
+    id: TASK_TYPE, label: 'Done', emoji: '✅', tone: 'mint', system: true, mode: 'form',
+    fields: [{ key: 'title', label: 'Title', type: 'text' }], presets: [],
+  },
+};
+
+export const isSystemType = (id) => Object.prototype.hasOwnProperty.call(SYSTEM_TYPES, id);
+
+/** The entries that are a baby's care log, with the app's own kinds left out. */
+export const careEvents = (events) => (events || []).filter((e) => !isSystemType(e.typeId));
+
 export function typeOf(config, id) {
-  return byId(config.eventTypes, id) || { id, label: id, emoji: '❓', tone: 'pink', fields: [], presets: [] };
+  return byId(config.eventTypes, id) || SYSTEM_TYPES[id]
+    || { id, label: id, emoji: '❓', tone: 'pink', fields: [], presets: [] };
+}
+
+/** The icon for one entry: its own where it carries one, its type's otherwise. */
+export function iconOf(event, type) {
+  return (type?.system && event?.data?.emoji) || type?.emoji || '❓';
 }
 
 export function userOf(config, id) {
@@ -74,6 +113,14 @@ export function colorOption(field, value) {
  */
 export function summarize(event, type, cfg = null) {
   const data = event.data || {};
+  // A new word is a milestone whose title is the word itself, and reads better
+  // said than listed.
+  if (event.typeId === MILESTONE_TYPE && data.key === 'word') {
+    return [
+      `new word “${esc(data.title || '')}”`,
+      event.note ? `<span class="muted">${esc(event.note)}</span>` : '',
+    ].filter(Boolean).join(' · ');
+  }
   const parts = [];
   const diaperBits = [];
   const fields = type.fields || [];
@@ -261,6 +308,30 @@ export function fieldHTML(field, value, cfg = null, data = null) {
 
     case 'number': {
       const sys = unitSystem(cfg);
+      /*
+       * A weight read in pounds and ounces is typed that way too: two boxes,
+       * because nobody standing at the scales converts 7 lb 12 oz to 7.75 in
+       * their head. What is stored is still the one number in kilograms, and
+       * the untouched-value guard below covers both boxes together.
+       *
+       * A field that names a smaller unit of its own (`minor`) has already
+       * said how it is split, and is left to do it its way.
+       */
+      if (isCompound(field.unit, sys) && !field.minor) {
+        const has = !(value === undefined || value === null || value === '');
+        const parts = has ? splitPounds(toDisplay(value, field.unit, sys)) : { lb: '', oz: '' };
+        body = `<div class="row compound">
+          <input type="number" data-field="${key}" data-kind="number" data-compound="lboz" inputmode="numeric"
+                 data-unit="${esc(field.unit || '')}" data-shown="${parts.lb}"
+                 data-canonical="${esc(value ?? '')}"
+                 min="0" step="1" value="${parts.lb}" placeholder="0" aria-label="${lab}, pounds">
+          <span class="muted small">lb</span>
+          <input type="number" data-minor-of="${key}" inputmode="decimal" data-shown="${parts.oz}"
+                 min="0" max="15.9" step="0.1" value="${parts.oz}" placeholder="0" aria-label="${lab}, ounces">
+          <span class="muted small">oz</span>
+        </div>`;
+        break;
+      }
       const step = stepFor(field.unit, sys, field.step);
       const dp = decimalsFor(field.unit, sys, 2);
       const shown = value === undefined || value === null || value === ''
@@ -322,6 +393,18 @@ export function collectFields(root, cfg = null) {
     const key = el.dataset.field;
     if (el.dataset.kind === 'toggle') {
       if (el.checked) out[key] = true;
+    } else if (el.dataset.kind === 'number' && el.dataset.compound === 'lboz') {
+      // Pounds in this box, ounces in its neighbour, one weight between them.
+      const minor = root.querySelector(`[data-minor-of="${CSS.escape(key)}"]`);
+      const oz = minor ? minor.value : '';
+      if (el.value === '' && oz === '') return;
+      const unit = el.dataset.unit || '';
+      const untouched = el.value === el.dataset.shown && (!minor || oz === minor.dataset.shown);
+      if (untouched && el.dataset.canonical !== '') {
+        out[key] = Number(el.dataset.canonical);
+      } else {
+        out[key] = roundCanonical(fromDisplay(joinPounds(el.value, oz), unit, sys), unit, sys);
+      }
     } else if (el.dataset.kind === 'number') {
       if (el.value === '') return;
       const unit = el.dataset.unit || '';

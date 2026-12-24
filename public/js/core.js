@@ -23,7 +23,26 @@ export const state = {
   userId: store.get('userId', null),
   tab: store.get('tab', 'track'),
   historyType: 'all',
-  historyDays: 7,
+  // History keeps its own slice of the log, like Statistics below, because it
+  // can look back further than /api/state carries - all the way, if asked.
+  // `historyRange` is a number of days, 'all', or 'day' for the single day
+  // `historyDay` names. `historyShown` is how many days of it are on screen:
+  // a year of entries is fetched in one go but drawn a fortnight at a time.
+  historyRange: store.get('historyRange', 7),
+  historyDay: null,
+  historyQuery: '',
+  historyShown: 14,
+  history: { key: null, scope: null, events: [], loading: true, error: null },
+  // The Diary: every milestone ever written down for this baby.
+  diaryView: 'timeline',
+  diaryCat: 'all',
+  diary: { key: null, scope: null, events: [], loading: true, error: null },
+  // The Plan tab: the calendar and, one level down, the alarms. Its slice is
+  // the month on screen, for ticking off what was done on each day of it.
+  planView: store.get('planView', 'calendar'),
+  planMonth: null,
+  planDay: null,
+  plan: { key: null, scope: null, events: [], loading: true, error: null },
   statsDays: store.get('statsDays', 14),
   // The nutrition card on Track reads a rolling window rather than the calendar
   // day, and a month of it is more than /api/state carries - so, like the
@@ -45,10 +64,15 @@ let renderFn = () => {};
 export function setRenderer(fn) { renderFn = fn; }
 export function render() { renderFn(); }
 
-export const config = () => state.data?.config || { babies: [], users: [], eventTypes: [], alarms: [], settings: {} };
+export const config = () => state.data?.config || { babies: [], users: [], eventTypes: [], alarms: [], tasks: [], settings: {} };
 export const settings = () => config().settings || {};
 export const currentBaby = () => babyOf(config(), state.babyId);
 export const currentUser = () => userOf(config(), state.userId);
+
+/** The strip every screen shows while the server cannot be reached. */
+export function offlineBar() {
+  return state.connected ? '' : '<div class="offline-bar">Offline — changes will retry</div>';
+}
 
 /* --------------------------------------------------------------- server sync */
 
@@ -93,7 +117,9 @@ export function refresh() {
 
 async function refreshOnce() {
   try {
-    const data = await api.state(state.babyId || 'all', state.historyDays);
+    // A week, always: enough for the Track screen's "last fed" and next-side
+    // hints. Every screen that looks further back fetches its own slice.
+    const data = await api.state(state.babyId || 'all', 7);
     state.data = data;
     state.connected = true;
     reconcileSelections();
@@ -314,6 +340,22 @@ export function openSheet(html, onMount) {
 export function closeSheet() {
   sheetCleanup?.();
   sheetCleanup = null;
+}
+
+/**
+ * Redraw an open sheet in place.
+ *
+ * For a sheet whose questions depend on each other's answers - pick "Weekly"
+ * and the weekdays appear. Opening a fresh sheet would do it too, and would
+ * also replay the slide-in and throw the reader back to the top on every tap.
+ * Listeners on the sheet element itself survive; anything wired to an element
+ * inside it has to be wired again by the caller.
+ */
+export function repaintSheet(sheet, html) {
+  const top = sheet.scrollTop;
+  sheet.innerHTML = `<div class="grab"></div>${html}`;
+  sheet.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', closeSheet));
+  sheet.scrollTop = top;
 }
 
 export function sheetOpen() {

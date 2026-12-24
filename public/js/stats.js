@@ -14,9 +14,11 @@ import { state, config, currentBaby } from './core.js';
 import { api } from './api.js';
 import { esc, fmtMinutes, fmtCompound } from './util.js';
 import {
-  UNIT_SYSTEMS, unitSystem, displayUnit, toDisplay, decimalsFor, fmtQty, perWeight,
+  UNIT_SYSTEMS, unitSystem, unitChoice, systemHint, displayUnit, toDisplay, decimalsFor, fmtQty,
+  perWeight,
 } from './units.js';
-import { trackedMetrics, activeTypes } from './ui.js';
+import { trackedMetrics, activeTypes, careEvents } from './ui.js';
+import { dayPatternChart, feedGaps } from './pattern.js';
 import { supportsSides } from './feeding.js';
 import {
   columnChart, groupedColumnChart, stackedColumnChart, lineChart, legend, tableTwin, chartCard,
@@ -46,6 +48,7 @@ function chartPrefs(cfg) {
     pump: on('pump'),
     clock: on('clock'),
     sides: on('sides'),
+    pattern: on('pattern'),
   };
 }
 
@@ -346,7 +349,9 @@ export async function fetchSlice(babyId, days) {
   });
   const events = [];
   const carry = [];
-  for (const e of all) {
+  // Diary moments and ticked-off tasks are in the same log and are not care:
+  // nothing here should count one, on a chart or in an average.
+  for (const e of careEvents(all)) {
     const at = new Date(e.at).getTime();
     if (at >= since) events.push(e);
     else if (at + spanMinutes(e) * 60_000 > since) carry.push(e);
@@ -764,15 +769,20 @@ function statTile(label, value, hint) {
  * where somebody looks for it.
  */
 function rangeRow(hourly, cfg) {
-  const sys = unitSystem(cfg);
+  const choice = unitChoice(cfg);
+  // The mix of the two is set up in Setup, row by row; here it is one more
+  // button, and only for a household that has one.
+  const systems = cfg.settings?.unitMix || choice === 'custom'
+    ? [...UNIT_SYSTEMS, { value: 'custom', label: 'Mix', hint: systemHint(unitSystem({ settings: { ...cfg.settings, units: 'custom' } })) }]
+    : UNIT_SYSTEMS;
   return `<div class="viz-filter">
     <div class="seg">
       ${STATS_RANGES.map((d) => `
         <button data-act="stats-range" data-days="${d}" aria-pressed="${state.statsDays === d}">${d}d</button>`).join('')}
     </div>
     <div class="seg mini" role="group" aria-label="Measurement system">
-      ${UNIT_SYSTEMS.map((u) => `
-        <button data-act="set-units" data-value="${u.value}" aria-pressed="${sys === u.value}"
+      ${systems.map((u) => `
+        <button data-act="set-units" data-value="${u.value}" aria-pressed="${choice === u.value}"
           title="Show amounts in ${esc(u.hint)}">${esc(u.label)}</button>`).join('')}
     </div>
     <button class="btn sm" data-act="report" title="Build a printable report from these charts">📋 Report</button>
@@ -808,7 +818,7 @@ export function renderStats() {
 
   const { rows, avg, sum } = analyse(cfg, state.stats.events, days, chartWidth(), carry);
   const sections = chartSections(cfg, {
-    rows, avg, sum, events: state.stats.events, days, baby, width: chartWidth(),
+    rows, avg, sum, events: state.stats.events, days, baby, width: chartWidth(), carry,
   });
   const on = trackedMetrics(cfg);
   const charts = chartPrefs(cfg);
@@ -817,7 +827,7 @@ export function renderStats() {
     <div class="wrap">
       <div class="section-title">Statistics · ${esc(baby.name)}</div>
       ${rangeRow(hourly, cfg)}
-      ${summaryCard(cfg, { rows, avg, sum, baby, hourly })}
+      ${summaryCard(cfg, { rows, avg, sum, baby, hourly, events: state.stats.events })}
       ${groupedHTML(sections.filter((x) => x.on))}
       ${untrackedNote({ ...on, sides: sections.some((x) => x.id === 'viz-sides') }, charts)}
 
@@ -885,8 +895,11 @@ export function analyse(cfg, events, days, width, carry = []) {
 }
 
 /** The figures a check-up asks for, above the charts that explain them. */
-export function summaryCard(cfg, { rows, avg, sum, baby, hourly }) {
+export function summaryCard(cfg, { rows, avg, sum, baby, hourly, events = null }) {
   const sys = unitSystem(cfg);
+  // Not a per-day figure, so it comes from the entries rather than the rows:
+  // how long, on average, from one feed starting to the next.
+  const gaps = events ? feedGaps(cfg, events) : null;
   const weight = Number(baby.weightKg) || 0;
   const perW = perWeight(sys);
   const vol = displayUnit('cc', sys);
@@ -923,6 +936,7 @@ export function summaryCard(cfg, { rows, avg, sum, baby, hourly }) {
         <div class="stat-grid kpi">
           ${on.feeds ? statTile(`${vol} ${per}`, head.ml ? Number(toDisplay(head.ml, 'cc', sys).toFixed(volDp)) : '—', weight && head.ml ? `${(toDisplay(head.ml, 'cc', sys) / perW.of(weight)).toFixed(1)} ${vol}/${perW.unit}` : '') : ''}
           ${on.feeds ? statTile(`Feeds ${per}`, head.feeds ? head.feeds.toFixed(totalsView ? 0 : 1) : '—', '') : ''}
+          ${on.feeds && gaps ? statTile('Between feeds', fmtMinutes(Math.round(gaps.mean)), `longest ${fmtMinutes(Math.round(gaps.longest))}`) : ''}
           ${on.sleep ? statTile(`Sleep ${per}`, head.sleepMin ? fmtMinutes(Math.round(head.sleepMin)) : '—', head.longestSleep ? `best ${fmtMinutes(head.longestSleep)}` : '') : ''}
           ${on.diapers ? statTile(`Wet ${per}`, head.wet ? head.wet.toFixed(totalsView ? 0 : 1) : '—', '') : ''}
           ${on.diapers ? statTile(`Dirty ${per}`, head.dirty ? head.dirty.toFixed(totalsView ? 0 : 1) : '—', '') : ''}
@@ -953,7 +967,7 @@ export function summaryCard(cfg, { rows, avg, sum, baby, hourly }) {
  * everything here is a chart that could genuinely be drawn, and `on` is only
  * whether the screen was asked to.
  */
-export function chartSections(cfg, { rows, avg, sum, events, days, baby, width }) {
+export function chartSections(cfg, { rows, avg, sum, events, days, baby, width, carry = [] }) {
   const hourly = days === 1;
   const sys = unitSystem(cfg);
   const weight = Number(baby.weightKg) || 0;
@@ -977,6 +991,12 @@ export function chartSections(cfg, { rows, avg, sum, events, days, baby, width }
   if (on.feeds) add('viz-feeds', 'Feeds', want.feeds, feedCountChart(rows, avg, width, hourly));
   if (on.diapers) add('viz-diapers', 'Diapers', want.diapers, diaperChart(rows, width, hourly));
   if (on.sleep) add('viz-sleep', 'Sleep', want.sleep, sleepChart(rows, avg, width, hourly));
+  // A day against the clock needs more than one day under it to say anything.
+  if ((on.sleep || on.feeds) && !hourly) {
+    add('viz-pattern', 'Day pattern', want.pattern, dayPatternChart(cfg, {
+      events, carry, days, width, on: { sleep: on.sleep, feeds: on.feeds },
+    }));
+  }
   if (on.pump) add('viz-pump', 'Pumped', want.pump, pumpChart(rows, avg, width, hourly, sys));
   if (nursing) add('viz-sides', 'Nursing by side', want.sides, sidesChart(rows, avg, width, hourly));
   if (nutrition) {
@@ -1017,6 +1037,7 @@ function untrackedNote(on, charts) {
   if (on.sleep && !charts.sleep) hidden.push('Sleep');
   if (on.pump && !charts.pump) hidden.push('Pumped');
   if (on.feeds && !charts.clock) hidden.push('When feeds happen');
+  if ((on.feeds || on.sleep) && !charts.pattern) hidden.push('Day pattern');
   // Every other row here is guarded by whether the metric is tracked at all.
   // Unguarded, this one told a household with no nursing button that a chart it
   // could never have was switched off.

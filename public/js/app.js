@@ -14,9 +14,24 @@ import {
 import { $, esc, store, fmtClock, fmtSpan, babyAge, ringState } from './util.js';
 import { toneStyle, typeOf } from './ui.js';
 import {
-  renderTrack, renderHistory, renderAlarms, openNutrientSheet,
+  renderTrack, alarmsBody, openNutrientSheet,
   loadNutrition, nutritionKey,
 } from './views.js';
+import {
+  renderHistory, wireHistory, loadHistory, historyKey, historyScope, historySpan,
+  HISTORY_RANGES, HISTORY_PAGE,
+} from './history.js';
+import { openExportSheet } from './exportsheet.js';
+import {
+  renderDiary, loadDiary, diaryKey, diaryScope, openMilestoneSheet, printDiary, DIARY_VIEWS,
+} from './diary.js';
+import {
+  renderPlan, loadPlan, planKey, planScope, planMonth, openTaskSheet, completeTask,
+  checkTaskReminders,
+} from './calendar.js';
+import { MILESTONE_TYPE } from './milestones.js';
+import { dayKeyOf, addDaysKey, addMonths, parseDay } from './schedule.js';
+import { unitMix } from './units.js';
 import {
   renderStats, loadStats, statsKey, statsScope,
 } from './stats.js';
@@ -24,16 +39,23 @@ import { openReportSheet } from './report.js';
 import { toggleTable, downloadChart } from './charts.js';
 import { wireTips } from './tips.js';
 import {
-  renderSetup, wireSetup, exportCSV, downloadBackup, restoreBackup,
+  renderSetup, wireSetup, downloadBackup, restoreBackup,
   openBabySheet, openUserSheet, openTypeSheet, openAlarmSheet, openMilkSheet,
   openUnitSheet, unlockProfile, runBackupNow,
 } from './settings.js';
 
+/*
+ * Six tabs, which is as many as a phone's width will hold with a label under
+ * each. Alarms used to be one of them; it is now the second half of Plan,
+ * beside the calendar - both answer "what am I supposed to be doing?" - and
+ * its ringing badge rides on that tab instead.
+ */
 const TABS = [
   { id: 'track', label: 'Track', icon: '🍼' },
   { id: 'history', label: 'History', icon: '📖' },
+  { id: 'diary', label: 'Diary', icon: '📔' },
+  { id: 'plan', label: 'Plan', icon: '🗓️' },
   { id: 'stats', label: 'Stats', icon: '📊' },
-  { id: 'alarms', label: 'Alarms', icon: '⏰' },
   { id: 'setup', label: 'Setup', icon: '⚙️' },
 ];
 
@@ -81,7 +103,7 @@ function tabbar() {
       ${TABS.map((t) => `
         <button data-act="tab" data-tab="${t.id}" aria-current="${state.tab === t.id ? 'page' : 'false'}">
           <span class="ico">${t.icon}</span>${t.label}
-          ${t.id === 'alarms' && dueCount ? `<span class="badge">${dueCount}</span>` : ''}
+          ${t.id === 'plan' && dueCount ? `<span class="badge">${dueCount}</span>` : ''}
         </button>`).join('')}
     </nav>`;
 }
@@ -89,8 +111,9 @@ function tabbar() {
 function viewHTML() {
   switch (state.tab) {
     case 'history': return renderHistory();
+    case 'diary': return renderDiary();
+    case 'plan': return renderPlan(alarmsBody);
     case 'stats': return renderStats();
-    case 'alarms': return renderAlarms();
     case 'setup': return renderSetup();
     default: return renderTrack();
   }
@@ -117,6 +140,7 @@ function renderAll() {
   if (!state.data) return;
   const scrollY = window.scrollY;
   const ctxScroll = $('.ctx-strip')?.scrollLeft ?? null;
+  const focus = heldFocus();
   $('#chrome').innerHTML = `
     ${brandRow()}
     <div class="navbar">
@@ -125,10 +149,40 @@ function renderAll() {
     </div>`;
   $('#view').innerHTML = viewHTML();
   if (state.tab === 'setup') wireSetup($('#view'));
+  if (state.tab === 'history') wireHistory($('#view'), { onDay: showHistoryDay });
   measureHeader();
   window.scrollTo(0, scrollY);
   restoreChipScroll(ctxScroll);
+  restoreFocus(focus);
   tick();
+}
+
+/**
+ * Remember which field of the view has the keyboard, and where the caret is.
+ *
+ * The view is rewritten wholesale on every render, and one arrives from the
+ * background refresh every twenty seconds whether or not anybody asked. A
+ * search box that lost its focus mid-word each time would be unusable, so a
+ * field that carries an `id` gets its focus and its caret handed back.
+ */
+function heldFocus() {
+  const el = document.activeElement;
+  if (!el || !el.id || !$('#view')?.contains(el)) return null;
+  let start = null;
+  let end = null;
+  // Reading a selection off a date or number field throws in some browsers.
+  try { start = el.selectionStart; end = el.selectionEnd; } catch { /* no caret to keep */ }
+  return { id: el.id, start, end };
+}
+
+function restoreFocus(held) {
+  if (!held) return;
+  const el = document.getElementById(held.id);
+  if (!el) return;
+  el.focus({ preventScroll: true });
+  if (held.start !== null) {
+    try { el.setSelectionRange(held.start, held.end); } catch { /* not a text field */ }
+  }
 }
 
 /**
@@ -208,6 +262,7 @@ function tick() {
     el.classList.toggle('over', target <= now);
   });
   checkAlarms();
+  if (state.data) checkTaskReminders(now);
 }
 
 /* ------------------------------------------------------------------ alarms */
@@ -324,14 +379,65 @@ async function ensureNutrition() {
   render();
 }
 
-const ACTIONS = {
-  tab: (el) => {
-    state.tab = el.dataset.tab;
-    store.set('tab', state.tab);
+/**
+ * The same again for the three newer screens that keep a slice of their own.
+ * One helper, since they differ only in which slot of `state` they fill.
+ */
+async function ensureSlice(slot, keyNow, scopeNow, load) {
+  if (state[slot].key === keyNow()) return;
+  if (state[slot].scope !== scopeNow() || state[slot].error) {
+    state[slot] = { ...state[slot], loading: true, error: null };
     render();
-    window.scrollTo(0, 0);
-    return Promise.all([ensureStats(), ensureNutrition()]);
-  },
+  }
+  await load();
+  render();
+}
+
+const ensureHistory = () => (state.tab === 'history'
+  ? ensureSlice('history', historyKey, historyScope, loadHistory) : null);
+const ensureDiary = () => (state.tab === 'diary'
+  ? ensureSlice('diary', diaryKey, diaryScope, loadDiary) : null);
+/** The Track screen wants it too, but only once something has been planned. */
+const wantsPlan = () => state.tab === 'plan'
+  || (state.tab === 'track' && (config().tasks || []).length > 0);
+const ensurePlan = () => (wantsPlan() ? ensureSlice('plan', planKey, planScope, loadPlan) : null);
+
+/** Whatever the tab now on screen needs that it does not have yet. */
+const ensureAll = () => Promise.all([
+  ensureStats(), ensureNutrition(), ensureHistory(), ensureDiary(), ensurePlan(),
+]);
+
+function goTab(tab) {
+  state.tab = tab;
+  store.set('tab', tab);
+  render();
+  window.scrollTo(0, 0);
+  return ensureAll();
+}
+
+/** Open History on one named day - from its own date box, or from the calendar. */
+function showHistoryDay(day) {
+  if (!parseDay(day)) return null;
+  state.historyRange = 'day';
+  state.historyDay = day > dayKeyOf() ? dayKeyOf() : day;
+  state.historyShown = HISTORY_PAGE;
+  if (state.tab !== 'history') return goTab('history');
+  render();
+  return ensureHistory();
+}
+
+/** An entry by id, from whichever screen's slice happens to hold it. */
+function findEvent(id) {
+  const pools = [state.data?.events, state.history.events, state.diary.events, state.plan.events];
+  for (const pool of pools) {
+    const hit = (pool || []).find((x) => x.id === id);
+    if (hit) return hit;
+  }
+  return null;
+}
+
+const ACTIONS = {
+  tab: (el) => goTab(el.dataset.tab),
   'stats-range': (el) => {
     state.statsDays = Number(el.dataset.days);
     store.set('statsDays', state.statsDays);
@@ -349,7 +455,7 @@ const ACTIONS = {
     store.set('babyId', state.babyId);
     sound.play('pop');
     await refresh();
-    await Promise.all([ensureStats(), ensureNutrition()]);
+    await ensureAll();
   },
   'pick-user': (el) => {
     const id = el.dataset.id;
@@ -398,23 +504,114 @@ const ACTIONS = {
     applyTheme(el.dataset.value);
   },
   'set-timefmt': (el) => saveConfig((cfg) => { cfg.settings.timeFormat = el.dataset.value; }),
-  /** Metric or US. A display choice: no stored value is touched. */
-  'set-units': (el) => saveConfig((cfg) => { cfg.settings.units = el.dataset.value; }),
+  /**
+   * Metric, US, or a mix of the two. A display choice: no stored value is
+   * touched. The first time Custom is picked it starts from whatever was in
+   * force, so nothing on screen changes until one row of it is.
+   */
+  'set-units': (el) => saveConfig((cfg) => {
+    const next = el.dataset.value;
+    if (next === 'custom' && !cfg.settings.unitMix) cfg.settings.unitMix = unitMix(cfg);
+    cfg.settings.units = next;
+  }),
+  'set-unit-mix': (el) => saveConfig((cfg) => {
+    cfg.settings.unitMix = { ...unitMix(cfg), [el.dataset.kind]: el.dataset.value === 'us' ? 'us' : 'metric' };
+    cfg.settings.units = 'custom';
+  }),
+  'set-weight-style': (el) => {
+    const on = el.checked;
+    return saveConfig((cfg) => { cfg.settings.weightStyle = on ? 'lboz' : 'decimal'; });
+  },
   'add-unit': () => openUnitSheet(-1),
   'edit-unit': (el) => openUnitSheet(Number(el.dataset.index)),
 
   quick: (el) => quickLog(el.dataset.type, el.dataset.preset || null),
   details: (el) => openLogSheet({ typeId: el.dataset.type }),
   'edit-event': (el) => {
-    const ev = (state.data?.events || []).find((x) => x.id === el.dataset.id);
-    if (ev) openLogSheet({ event: ev });
+    const ev = findEvent(el.dataset.id);
+    if (!ev) return;
+    // A milestone has a date and no time, and a sheet of its own to match.
+    if (ev.typeId === MILESTONE_TYPE) return openMilestoneSheet({ event: ev });
+    openLogSheet({ event: ev });
   },
   'stop-timer': (el) => stopRunningTimer(el.dataset.id),
   'cancel-timer': (el) => cancelRunningTimer(el.dataset.id),
   'switch-side': (el) => switchFeedSide(el.dataset.id, el.dataset.side),
 
-  'filter-type': (el) => { state.historyType = el.dataset.type; render(); },
-  range: async (el) => { state.historyDays = Number(el.dataset.days); await refresh(); },
+  'filter-type': (el) => {
+    state.historyType = el.dataset.type;
+    state.historyShown = HISTORY_PAGE;
+    render();
+  },
+  'history-range': (el) => {
+    const asked = el.dataset.range === 'all' ? 'all' : Number(el.dataset.range);
+    state.historyRange = HISTORY_RANGES.some((r) => r.value === asked) ? asked : 7;
+    state.historyDay = null;
+    state.historyShown = HISTORY_PAGE;
+    store.set('historyRange', state.historyRange);
+    render();
+    return ensureHistory();
+  },
+  /** A day either side of the one on screen; from a range, back from today. */
+  'history-step': (el) => {
+    const from = state.historyRange === 'day' && parseDay(state.historyDay) ? state.historyDay : dayKeyOf();
+    return showHistoryDay(addDaysKey(from, Number(el.dataset.step) || -1));
+  },
+  'history-day': (el) => showHistoryDay(el.dataset.day),
+  'history-more': () => { state.historyShown += 30; render(); },
+  'history-clear': () => {
+    state.historyType = 'all';
+    state.historyQuery = '';
+    render();
+  },
+
+  'diary-view': (el) => {
+    state.diaryView = DIARY_VIEWS.some((v) => v.value === el.dataset.view) ? el.dataset.view : 'timeline';
+    render();
+  },
+  'diary-cat': (el) => { state.diaryCat = el.dataset.cat || 'all'; render(); },
+  'add-milestone': (el) => openMilestoneSheet({ key: el.dataset.key || null }),
+  'add-word': () => openMilestoneSheet({ word: true }),
+  'diary-print': () => printDiary(),
+  'diary-export': () => openExportSheet({ types: [MILESTONE_TYPE] }),
+
+  'plan-view': (el) => {
+    state.planView = el.dataset.view === 'alarms' ? 'alarms' : 'calendar';
+    store.set('planView', state.planView);
+    render();
+    return ensurePlan();
+  },
+  /** Alarms live inside Plan now; this is the Track strip's way in. */
+  'open-alarms': () => {
+    state.planView = 'alarms';
+    store.set('planView', 'alarms');
+    return goTab('plan');
+  },
+  'plan-month': (el) => {
+    if (el.dataset.step === 'today') {
+      state.planMonth = null;
+      state.planDay = null;
+    } else {
+      state.planMonth = addMonths(planMonth(), Number(el.dataset.step) || 0);
+      // Land on today when the month holds it, on the 1st otherwise.
+      const today = dayKeyOf();
+      state.planDay = today.slice(0, 7) === state.planMonth ? today : `${state.planMonth}-01`;
+    }
+    render();
+    return ensurePlan();
+  },
+  'plan-day': (el) => {
+    if (!parseDay(el.dataset.day)) return null;
+    state.planDay = el.dataset.day;
+    // A tap on a greyed day at the edge of the grid turns the page to it.
+    state.planMonth = el.dataset.day.slice(0, 7);
+    render();
+    return ensurePlan();
+  },
+  'add-task': (el) => openTaskSheet(null, { day: el.dataset.day || null }),
+  'edit-task': (el) => openTaskSheet(el.dataset.id),
+  'task-done': (el) => completeTask(el.dataset.id, el.dataset.day),
+
   'viz-table': (el) => toggleTable($('#view'), el.dataset.vizTable),
   'viz-download': async (el) => {
     await downloadChart($('#view'), el.dataset.vizDownload, { footer: chartFooter() });
@@ -423,7 +620,20 @@ const ACTIONS = {
   'nutrient-info': (el) => openNutrientSheet(el.dataset.key),
   report: () => openReportSheet(),
 
-  export: () => exportCSV(),
+  /**
+   * From History the sheet offers "this view" - the range and the type chip
+   * on screen - as its first choice; from Setup it opens on everything.
+   */
+  export: () => {
+    if (state.tab !== 'history') return openExportSheet();
+    const { from, to } = historySpan();
+    return openExportSheet({
+      view: state.historyRange === 'all' ? null : {
+        label: state.historyRange === 'day' ? 'This day' : 'This view', from: from || '', to: to || '',
+      },
+      types: state.historyType === 'all' ? null : [state.historyType],
+    });
+  },
   backup: () => downloadBackup(),
   restore: () => restoreBackup(),
 
@@ -565,6 +775,17 @@ async function boot() {
   applyTheme('auto');
   onRefresh(() => (state.tab === 'stats' ? loadStats() : null));
   onRefresh(() => (state.tab === 'track' ? loadNutrition() : null));
+  onRefresh(() => (state.tab === 'history' ? loadHistory() : null));
+  onRefresh(() => (state.tab === 'diary' ? loadDiary() : null));
+  onRefresh(() => (wantsPlan() ? loadPlan() : null));
+
+  // A phone that last had the Alarms tab open comes back to where they went.
+  if (state.tab === 'alarms') {
+    state.tab = 'plan';
+    state.planView = 'alarms';
+  }
+  if (!TABS.some((t) => t.id === state.tab)) state.tab = 'track';
+  if (!HISTORY_RANGES.some((r) => r.value === state.historyRange)) state.historyRange = 7;
 
   document.addEventListener('click', (ev) => {
     const input = ev.target.closest('input[data-act]');

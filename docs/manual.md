@@ -6,8 +6,11 @@ Everything the app does, screen by screen. For getting it running see
 
 ## Using it
 
-The five screens — Track, History, Stats, Alarms and Setup — are pinned to the
-top of the page, so nothing important sits under your thumb while you tap.
+The six screens — Track, History, Diary, Plan, Stats and Setup — are pinned to
+the top of the page, so nothing important sits under your thumb while you tap.
+Alarms used to have a tab of their own; they are now the second half of
+**Plan**, beside the calendar, and the red count of ringing alarms sits on that
+tab.
 
 **Track** — the main screen. Every card is one kind of event, and every button
 on it logs immediately: tap **Poop** and the time is saved, with a chime, a
@@ -39,21 +42,171 @@ seconds afterwards, so a mis-tap costs nothing.
   or a kitchen tablet shows the whole picture without scrolling. A phone keeps
   the single column.
 
-**History** — everything logged, grouped by day, filterable by type, with daily
-totals. Tap any entry to edit or delete it — editing changes only the fields
-you can see, so anything else an entry carries (which breast a feed started on,
-the data of a button you have since deleted) is kept. Exports to CSV: the current baby's
-entries, with the columns `when, baby, who, what, preset, amount, amount_unit,
-duration_min, details, note`.
+- Once something is in the calendar, **Today's plan** appears here with the
+  one button each line needs — see [Plan](#plan-the-calendar-and-alarms).
+
+**History** — see [History and export](#history-and-export).
+
+**Diary** — see [The diary](#the-diary).
+
+**Plan** — the calendar and the alarms; see
+[Plan](#plan-the-calendar-and-alarms).
 
 **Stats** — see [Statistics](#statistics).
 
-**Alarms** — see below.
-
-**Setup** — babies, people, measurements (metric or US), tracked metrics and
+**Setup** — babies, people, measurements (metric, US or a mix), tracked metrics and
 their order, nutrition, statistics and charts from your own buttons, look and
 feel, data, automatic backups, theme and sound, plus an **About** card at the bottom with the version, links back to this repository and
 the docs, and a reminder of the security posture above.
+
+## History and export
+
+Everything logged, grouped by day, as far back as the log goes. Tap any entry
+to edit or delete it — editing changes only the fields you can see, so anything
+else an entry carries (which breast a feed started on, the data of a button you
+have since deleted) is kept.
+
+- **How far back.** Today, 7, 30 or 90 days, or **All**. All really is all of
+  it: the list is fetched in one go and drawn a fortnight of days at a time,
+  with **Show older days** for the rest.
+- **Jump to a day.** Pick a date and the screen shows that one day, with a step
+  either side of it — for "what was she doing at this age?".
+- **Search.** Type into the box and the list narrows to entries whose button,
+  details, note or person match every word. It searches the whole range you
+  loaded, not just the days on screen, so on **All** a note from five months
+  ago is one word away.
+- **Filter.** The chips show one button at a time. Milestones and ticked-off
+  tasks get chips of their own once the range has any.
+- **Each day in a line.** Under every date: feeds, volume, wet and dirty
+  diapers and sleep for that day, and how old the baby was.
+
+### Export
+
+**⬇️ Export…** at the foot of History (and under **Setup → Data**) opens a
+sheet with four questions, each already answered, so the common case is one
+more tap:
+
+| | Choices |
+| --- | --- |
+| **What** | *Every entry* — a CSV with one row per entry and **one column per field**, so "Poop colour" can be filtered and "Weight (kg)" charted. *Day by day* — a CSV with one row per baby per day: entries, feeds, volume, feeds without a volume, nursing minutes, wet and dirty diapers, sleeps, sleep hours, longest sleep, pumping, and a count for every other button. *JSON* — everything exactly as stored, with the field definitions beside it, for a program |
+| **How far back** | All time (the default), 7, 30 or 90 days, your own two dates, or — from History — exactly the range on screen |
+| **Whose** | This baby, or every baby (only asked when there is more than one) |
+| **Which entries** | Everything, or any set of buttons — plus Milestones and ticked-off tasks |
+
+The spreadsheet files are UTF-8 with a byte-order mark, so Excel reads the
+emoji and accented names. Dates and times are the device's local time in two
+sortable columns (`date`, `time`), with the exact instant in `when_iso` and the
+entry's own `id` at the end. Amounts are written in whichever units the app is
+set to show, and each column heading names its unit; the JSON keeps every value
+in the unit it was stored in. A cell of text that begins with `=`, `+`, `-` or
+`@` is prefixed with an apostrophe so a spreadsheet cannot run it as a formula.
+
+A day on which a sleep began counts that whole sleep in the *Day by day* file,
+which is the one place it differs from the Statistics screen: a table somebody
+will add a column to wants one row per night, not a night split across two.
+
+The file is built in the browser from the same entries the screens show, so
+every option works the same in every edition of the app. An export is **not a
+backup** — it has no settings, people or alarms in it and cannot be restored;
+for that see [Backup and restore](#backup-and-restore). For a script,
+`/api/export.csv` is still there and unchanged.
+
+## The diary
+
+A baby book that fills in as you go: firsts, milestones and words, each with
+the date and how old the baby was that day.
+
+- **Timeline** — what has been written down, newest first, month by month, down
+  to the day they were born. Tap a moment to change its date or its note.
+- **Coming up** — about ninety things that tend to happen in the first two
+  years, from the first hiccups and the cord stump falling off to first steps,
+  first words and jumping with both feet, with everything already written down
+  taken out. It opens on the stretch of months the baby is in now; later
+  stretches follow, and earlier ones are folded away under their own headings
+  for catching up. **It happened** opens the moment ready to save for today —
+  change the date, add a few words, or just save. The chips narrow the list to
+  one kind: firsts, smiles and people, sounds and words, moving, hands and
+  play, eating, sleep, body and health, out and about.
+- **Words** — every new word in the order it arrived, numbered, with the first
+  and the newest picked out. "How many words does she have?" is asked at every
+  check-up from one year on.
+- **➕ A moment** records anything that is not on the list, with a picture and
+  a kind of your choosing. **💬 A new word** records a word.
+
+A milestone has a date and no time: nobody knows the minute of a first laugh.
+
+> **A diary, not a checklist.** The ages beside each line say when a thing
+> *often* happens, not when it should. They are deliberately wide. The six for
+> sitting, standing, crawling and walking are the windows of achievement from
+> the WHO Multicentre Growth Reference Study, rounded to whole months; the
+> rest are loosely based on the ages in the CDC's developmental milestone
+> checklists and widened on both sides. Babies do
+> these in their own order, and plenty of healthy children skip one
+> altogether. The app never marks anything as late, never counts what is
+> "missing" and shows no progress bar. Anything that worries you is a
+> conversation with your pediatrician, not a list to tick.
+
+**🖨️ Printable diary** saves the whole thing as one self-contained page — no
+script, no network — to print for a grandparent or keep beside the photos.
+**⬇️ Export the diary** opens the export sheet with Milestones already picked.
+
+A milestone is an ordinary entry in the log, so it is in every backup, appears
+on its day in History and on the calendar, and can be exported with everything
+else. There are no photos: the app stores plain text and nothing else, and a
+diary entry is words.
+
+## Plan: the calendar and alarms
+
+Two kinds of reminder behind one tab, with a switch between them. An **alarm**
+watches a gap — "three hours since the last feed" — and rings until it is
+answered; see [Alarms](#alarms). A **scheduled task** is about a day — "bath on
+Sundays", "cut nails every ten days", "vaccination on the 14th" — and waits to
+be ticked.
+
+### The calendar
+
+A month at a time. Each day carries a mark for every task that falls on it —
+filled when done, hollow when still to do, a grey square when the day passed
+without it — a ⭐ where the diary has a milestone, and a 🎂 on the day the baby
+turns another month. Tap a day and its agenda opens underneath; **📖 n logged**
+there opens that day in History. The week starts on Sunday or Monday according
+to your browser's region.
+
+**➕ Plan something** asks:
+
+- **What** — one of your buttons (Bath, Medicine, Growth, a button you made),
+  or *something of my own* with a name and a picture. A dozen common ones —
+  cut nails, vitamin D drops, a doctor's appointment, a vaccination, tummy
+  time — fill in with one tap.
+- **When** — a day, and optionally a time.
+- **Repeats** — once, every *N* days, weekly on the weekdays you pick, or
+  monthly (on the 31st means the last day of a shorter month). A repeating
+  task can have an end date.
+- **Remind me** — offered once a time is set. At that time, any device with
+  the app open chimes and shows a note with a **Done** button, and a
+  notification too where those are allowed. It is a nudge, not an alarm: it
+  does not ring until answered, and each device nudges once.
+- **For** — one baby or every baby, when there is more than one.
+
+**How a task gets ticked.** A task tied to a button is done on a day *that
+button was logged* — from the calendar, from the Track screen, or by somebody
+who never opened the calendar. The bath is the fact; the tick is read off the
+log. A task of your own is ticked with **✓ Done**, which writes one entry —
+"✅ Cut nails" — into History; deleting that entry un-ticks the day. Either way
+there is no second record of what was done to drift out of step with the log.
+
+Under the calendar: **Still to do** holds a one-off that was never ticked
+(until it is done or deleted) and the latest miss of a repeating task of your
+own — one line, not a queue. **Coming up** shows each schedule once, at its
+next turn within a month. **Everything scheduled** is the full list, for
+editing. Tapping a task's picture edits its schedule.
+
+**Today's plan** on the Track screen shows today's share with the same
+buttons, so the plan is seen where the day is actually lived. With nothing
+planned for today the card is not there.
+
+Like alarms, reminders run in the page: a phone that has put the tab to sleep
+cannot be reached until you come back to it.
 
 ## Growth, medicines and vitamins
 
@@ -89,8 +242,22 @@ days is a gap you can see; any other item can have the same from Setup.
 ## Metric or US
 
 **Setup → Measurements** switches the whole app between the two, and the same
-pair of buttons sits beside the range picker on **Stats** for flipping a chart
-while you are reading it.
+buttons sit beside the range picker on **Stats** for flipping a chart while you
+are reading it.
+
+**Mix** is the third choice, for a household that is not one system — bottles
+in millilitres and the baby in pounds is the ordinary arrangement in Britain,
+in Canada, and in plenty of American homes after a hospital stay. It gives one
+row per kind of measurement — volumes, weight, length, temperature, and units
+of your own if you declared any — each with its own metric/US pair. The first
+time you pick it, it starts from whatever was in force, so nothing changes
+until you change a row.
+
+Whenever weights are shown in pounds, a **Pounds and ounces** switch appears
+under it. On, a weight reads as *7 lb 12 oz* rather than *7.75 lb* in History
+and on the Growth form — and is typed the same way, in two boxes. Chart axes
+stay in decimal pounds, because an axis has to be one number.
+
 Millilitres become fluid ounces, kilograms become pounds, centimetres become
 inches, and °C becomes °F — on the logging forms, in History, on the headline
 figures and through every chart and table, including the per-body-weight ones,
@@ -335,6 +502,15 @@ design. Tap any tile on the **Nutrition** card on Track for the whole story.
 None of it is a diagnosis, and a reference note under a chart is not a target to
 hit. It is your own log, added up.
 
+**Day pattern** lays each day out across the clock, midnight to midnight, one
+row per day: a bar wherever a timed sleep ran and a mark at every feed. Every
+other chart adds a day up; this one keeps its shape, so you can watch the night
+bars join up and the naps settle into the same place. It shows the latest 14
+days of the range, a sleep that crosses midnight is drawn on both rows, and its
+table writes the same days out as times. **Between feeds**, among the headline
+tiles, is the average time from one feed starting to the next over the range,
+with the longest gap under it.
+
 ### The report
 
 One chart at a time is the wrong shape for a check-up. **📋 Report**, beside the
@@ -371,7 +547,8 @@ report cannot quietly disagree with the screen it came from.
 
 ## Alarms
 
-Three kinds, each configurable per baby:
+Under **Plan → ⏰ Alarms**; the strip on the Track screen that counts down to
+the next one opens it directly. Three kinds, each configurable per baby:
 
 | Mode | Behaviour | Good for |
 | --- | --- | --- |
@@ -396,7 +573,7 @@ nothing rings or notifies until you come back to it — so on a phone, keep the
 app on screen if you are relying on it.
 
 Notifications need `https://` or `http://localhost`; on a plain
-`http://<address>` the Alarms screen says they can't work there — see
+`http://<address>` the Alarms list says they can't work there — see
 [SECURITY.md](../SECURITY.md#putting-it-behind-a-proxy). Over HTTPS the app
 registers a small service worker whose only job is showing them (Android will
 not show one any other way); it caches nothing. If notifications were blocked,
@@ -515,8 +692,8 @@ Everything is in one folder, `data/` beside where the server was started unless
 
 ```
 data/
-├── config.json    babies, people, buttons, alarms, milk profiles, settings
-├── events.log     one JSON object per line, append-only
+├── config.json    babies, people, buttons, alarms, schedules, milk profiles, settings
+├── events.log     one JSON object per line, append-only (milestones and ticked tasks included)
 ├── timers.json    timers currently running
 ├── alarms.json    snooze / last-fired state
 ├── backup-state.json   when the last automatic backup ran, and whether it worked
@@ -539,7 +716,7 @@ simplest backup there is.
 | --- | --- | --- |
 | `GET` | `/api/state?babyId=&days=` | Everything the UI needs in one call; `days` is 1–90, default 7. Sends at most 200 entries per day of the range (never fewer than 1000), with `eventsTruncated: true` when it had to leave some out |
 | `GET` | `/api/stream` | Server-sent events; pushes on every change |
-| `GET` | `/api/events?babyId=&typeId=&since=&limit=` | List entries (`limit` defaults to 500) |
+| `GET` | `/api/events?babyId=&typeId=&since=&until=&limit=` | List entries, newest first (`limit` defaults to 500). `since` and `until` are ISO instants, both inclusive. Diary milestones are entries of type `milestone`, ticked-off tasks of type `task` |
 | `POST` | `/api/events` | Create an entry — `typeId` and `babyId` required; answers `201 {event, rev}` |
 | `PATCH`/`DELETE` | `/api/events/:id` | Edit / remove an entry |
 | `PUT` | `/api/config` | Replace the whole config. It carries a `configRev`; send back the one you edited and a stale copy gets `409 {code: "config-stale", config, configRev}` with nothing written. A body without `configRev` is not checked |
@@ -549,7 +726,7 @@ simplest backup there is.
 | `GET` | `/api/alarms` | Every alarm, with when it is next due |
 | `POST` | `/api/alarms/:key/{snooze,dismiss,arm}` | Alarm control — snooze takes `{minutes}` (default 10), dismiss takes `{dueAt}` |
 | `POST` | `/api/users/:id/{verify,pin}` | Check a profile PIN (`{pin}` → `{ok}`, or `{ok:false, retryAfter}` when locked out) / set or clear one (`{pin, currentPin}`) |
-| `GET` | `/api/export.csv?babyId=` | Spreadsheet export |
+| `GET` | `/api/export.csv?babyId=&typeId=&since=&until=` | Spreadsheet export for scripts: every entry unless narrowed, columns `when, baby, who, what, preset, amount, amount_unit, duration_min, details, note`. The app's own export sheet builds richer files in the browser |
 | `GET` | `/api/backup` | Gzipped bundle of everything |
 | `GET` | `/api/backup/auto` | Where automatic backups go, and when the last one ran |
 | `POST` | `/api/backup/auto/run` | Write one now, ignoring the schedule |

@@ -8,7 +8,8 @@ import { api, autoBackup } from './api.js';
 import * as sound from './sound.js';
 import { esc, uid, babyAge } from './util.js';
 import {
-  UNIT_SYSTEMS, unitSystem, displayUnit, toDisplay, fromDisplay, roundCanonical,
+  UNIT_SYSTEMS, UNIT_KINDS, unitSystem, unitChoice, unitMix, usesUS, poundsAndOunces, systemHint,
+  displayUnit, toDisplay, fromDisplay, roundCanonical,
   decimalsFor, stepFor, convertibleUnits, isBuiltinUnit, usNameFor,
 } from './units.js';
 import {
@@ -122,7 +123,7 @@ export function openBabySheet(babyId = null) {
                min="0" max="${Number(toDisplay(40, 'kg', sys).toFixed(0))}"
                step="${stepFor('kg', sys, 0.05)}"
                data-shown="${weightShown}" data-canonical="${esc(baby.weightKg ?? '')}"
-               value="${weightShown}" placeholder="${sys === 'us' ? 'e.g. 9.3' : 'e.g. 4.2'}">
+               value="${weightShown}" placeholder="${usesUS(sys, 'weight') ? 'e.g. 9.3' : 'e.g. 4.2'}">
         <span class="muted small">${esc(displayUnit('kg', sys))}</span>
       </div>
       <span class="small muted">Used for the per-${esc(displayUnit('kg', sys) === 'lb' ? 'pound' : 'kilo')} intake figures a pediatrician asks about. Update it after each weigh-in.</span>
@@ -1122,7 +1123,7 @@ export function renderSetup() {
           (<code>data/events.log</code> and <code>data/config.json</code>). Everything survives a restart.
         </p>
         <div class="btn-stack">
-          <button class="btn wide stacked" data-act="export">⬇️ Export CSV<span class="small muted">Entries only, for a spreadsheet</span></button>
+          <button class="btn wide stacked" data-act="export">⬇️ Export…<span class="small muted">A spreadsheet or JSON — any range, all time, any buttons</span></button>
           <button class="btn wide stacked" data-act="backup">🗜️ Download backup<span class="small muted">Everything, compressed, for safekeeping</span></button>
           <button class="btn wide stacked" data-act="restore">♻️ Restore from backup<span class="small muted">Replaces everything on the server</span></button>
         </div>
@@ -1149,17 +1150,41 @@ export function renderSetup() {
  */
 function measurementsCard(cfg) {
   const sys = unitSystem(cfg);
+  const choice = unitChoice(cfg);
+  const mix = unitMix(cfg);
+  // "Units of your own" is a row only for a household that has declared some.
+  const kinds = UNIT_KINDS.filter((k) => k.id !== 'other' || (cfg.customUnits || []).length);
   return `
     <div class="section-title">Measurements</div>
     <div class="card">
       <div class="seg">
-        ${UNIT_SYSTEMS.map((u) => `
+        ${[...UNIT_SYSTEMS, { value: 'custom', label: 'Mix' }].map((u) => `
           <button data-act="set-units" data-value="${u.value}"
-            aria-pressed="${sys === u.value}">${esc(u.label)}</button>`).join('')}
+            aria-pressed="${choice === u.value}">${esc(u.label)}</button>`).join('')}
       </div>
+      ${choice === 'custom' ? `
+        <div class="unit-mix">
+          ${kinds.map((k) => `
+            <div class="unit-row">
+              <span class="grow">${esc(k.label)}</span>
+              <div class="seg mini" role="group" aria-label="${esc(k.label)}">
+                <button data-act="set-unit-mix" data-kind="${k.id}" data-value="metric"
+                  aria-pressed="${mix[k.id] !== 'us'}">${esc(k.metric)}</button>
+                <button data-act="set-unit-mix" data-kind="${k.id}" data-value="us"
+                  aria-pressed="${mix[k.id] === 'us'}">${esc(k.us)}</button>
+              </div>
+            </div>`).join('')}
+        </div>` : ''}
+      ${usesUS(sys, 'weight') ? `
+        <label class="switch" style="margin-top:6px">
+          <input type="checkbox" data-act="set-weight-style" ${poundsAndOunces(sys) ? 'checked' : ''}>
+          <span class="track"></span>
+          <span class="txt"><b>Pounds and ounces</b><span class="small muted">Read and type a weight as 7 lb 12 oz rather than 7.75 lb</span></span>
+        </label>` : ''}
       <p class="small muted" style="margin:10px 0 0">
-        <b>${esc(UNIT_SYSTEMS.find((u) => u.value === sys)?.hint || '')}</b> — how
-        every amount is shown and typed, here and on every other screen. There is
+        <b>${esc(systemHint(sys))}</b> — how every amount is shown and typed, here
+        and on every other screen. <b>Mix</b> is for a household that is not one
+        system: bottles in millilitres and the baby in pounds, say. There is
         the same switch beside the range picker on <b>Stats</b>, for flipping a
         chart while you are reading it.
       </p>
@@ -1572,6 +1597,7 @@ function statsCard(cfg) {
     { key: 'diapers', label: 'Diapers', hint: 'Wet and dirty side by side', on: on.diapers, needs: 'the diaper button' },
     { key: 'sleep', label: 'Sleep', hint: 'Hours from timed sleeps', on: on.sleep, needs: 'the sleep button' },
     { key: 'pump', label: 'Pumped', hint: `${vol} expressed per day`, on: on.pump, needs: 'the pump button' },
+    { key: 'pattern', label: 'Day pattern', hint: 'Sleep and feeds across the clock, a row per day', on: on.sleep || on.feeds, needs: 'the sleep button or a feed button' },
     { key: 'clock', label: 'When feeds happen', hint: 'Every feed by hour of the day', on: on.feeds, needs: 'a feed button' },
     { key: 'sides', label: 'Nursing by side', hint: 'Left against right, in minutes', on: on.sides, needs: 'a nursing button with a Left/Right choice' },
   ];
@@ -2166,10 +2192,6 @@ export function wireSetup(root) {
       sound.play('ding');
     });
   });
-}
-
-export async function exportCSV() {
-  window.location.href = `/api/export.csv?babyId=${encodeURIComponent(state.babyId || 'all')}`;
 }
 
 /* ------------------------------------------------------------------ backup */

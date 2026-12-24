@@ -47,6 +47,99 @@ export const UNIT_SYSTEMS = [
 ];
 
 /**
+ * A HOUSEHOLD IS NOT ALWAYS ONE SYSTEM.
+ *
+ * Bottles in millilitres and the baby in pounds and ounces is the ordinary
+ * arrangement in Britain, in Canada, and in a good many American homes after a
+ * hospital stay. So beside Metric and US there is a third choice, `custom`,
+ * which picks the notation one kind of measurement at a time:
+ *
+ *     settings.units   = 'custom'
+ *     settings.unitMix = { volume: 'metric', weight: 'us', length: 'us', temp: 'metric' }
+ *
+ * `other` covers the pairs somebody declared themselves, which have no kind
+ * the app could know about.
+ *
+ * Everything downstream of `unitSystem()` takes the answer as one opaque
+ * string - `'metric'`, `'us'`, or `'mix:weight,length'` for a blend - and hands
+ * it back to the functions below. Forty call sites pass it along without
+ * reading it, which is what let a third system arrive without touching them.
+ * A trailing `+lboz` asks for weights to be read as pounds and ounces.
+ */
+export const UNIT_KINDS = [
+  { id: 'volume', label: 'Bottles and volumes', metric: 'ml', us: 'fl oz' },
+  { id: 'weight', label: 'Weight', metric: 'kg', us: 'lb' },
+  { id: 'length', label: 'Length', metric: 'cm', us: 'in' },
+  { id: 'temp', label: 'Temperature', metric: '°C', us: '°F' },
+  { id: 'other', label: 'Units of your own', metric: 'metric side', us: 'US side' },
+];
+
+/** Which kind each built-in unit is. Anything else is `other`. */
+const KIND = { cc: 'volume', ml: 'volume', kg: 'weight', cm: 'length', '°c': 'temp', c: 'temp' };
+
+const kindOf = (unit) => KIND[String(unit || '').toLowerCase()] || 'other';
+
+/**
+ * What a system string asks for: which kinds are written the US way, and
+ * whether a weight in pounds is split into pounds and ounces.
+ */
+const parsed = new Map();
+function parseSystem(system) {
+  const key = String(system || 'metric');
+  let out = parsed.get(key);
+  if (out) return out;
+  const [base, ...flags] = key.split('+');
+  let us;
+  if (base === 'us') us = new Set(UNIT_KINDS.map((k) => k.id));
+  else if (base.startsWith('mix:')) us = new Set(base.slice(4).split(',').filter(Boolean));
+  else us = new Set();
+  out = { us, lboz: flags.includes('lboz') };
+  parsed.set(key, out);
+  return out;
+}
+
+/** True when this kind of measurement is written the US way in `system`. */
+export function usesUS(system, kind) {
+  return parseSystem(system).us.has(kind);
+}
+
+/** True when weights are read as "7 lb 12 oz" rather than "7.75 lb". */
+export function poundsAndOunces(system) {
+  const p = parseSystem(system);
+  return p.lboz && p.us.has('weight');
+}
+
+/**
+ * Which of the three choices Setup is on: `metric`, `us` or `custom`.
+ *
+ * For a segmented control's pressed state. `unitSystem()` answers a different
+ * question - how to write a number - and a custom mix that happens to be all
+ * metric still has to show as Custom on the screen that set it.
+ */
+export function unitChoice(config) {
+  const u = config?.settings?.units;
+  return u === 'us' || u === 'custom' ? u : 'metric';
+}
+
+/** The mix a custom choice holds, every kind filled in. */
+export function unitMix(config) {
+  const stored = config?.settings?.unitMix;
+  const choice = unitChoice(config);
+  const out = {};
+  for (const k of UNIT_KINDS) {
+    if (choice === 'custom') out[k.id] = stored?.[k.id] === 'us' ? 'us' : 'metric';
+    else out[k.id] = choice;
+  }
+  return out;
+}
+
+/** One line naming the units in force: "ml, lb, in, °C". */
+export function systemHint(system) {
+  return UNIT_KINDS.filter((k) => k.id !== 'other')
+    .map((k) => (usesUS(system, k.id) ? k.us : k.metric)).join(', ');
+}
+
+/**
  * Canonical unit -> how the US system writes it.
  *
  * `to` and `from` rather than a single factor because temperature is affine,
@@ -149,9 +242,22 @@ export function setCustomUnits(list) {
   CUSTOM = next;
 }
 
-/** Which system the config asks for. Anything unrecognised means metric. */
+/**
+ * Which system the config asks for, as the string every function here takes.
+ * Anything unrecognised means metric.
+ */
 export function unitSystem(config) {
-  return config?.settings?.units === 'us' ? 'us' : 'metric';
+  const s = config?.settings || {};
+  let base = 'metric';
+  if (s.units === 'us') {
+    base = 'us';
+  } else if (s.units === 'custom') {
+    const mix = unitMix(config);
+    const us = UNIT_KINDS.filter((k) => mix[k.id] === 'us').map((k) => k.id);
+    if (us.length === UNIT_KINDS.length) base = 'us';
+    else if (us.length) base = `mix:${us.join(',')}`;
+  }
+  return s.weightStyle === 'lboz' && usesUS(base, 'weight') ? `${base}+lboz` : base;
 }
 
 /** Built-in or user-declared, whichever knows this unit. Built-ins win. */
@@ -163,8 +269,9 @@ function pairFor(unit) {
 
 /** The conversion for a unit, or null when there is nothing to convert. */
 function rule(unit, system) {
-  if (system !== 'us') return null;
-  return pairFor(unit);
+  if (!system || system === 'metric') return null;
+  const pair = pairFor(unit);
+  return pair && usesUS(system, kindOf(unit)) ? pair : null;
 }
 
 /** True when this unit reads differently in the two systems. */
@@ -281,14 +388,68 @@ export function roundCanonical(value, unit, system) {
   return Math.round(value * factor) / factor;
 }
 
+/* ------------------------------------------------------ pounds and ounces */
+
+const OZ_PER_LB = 16;
+
+/**
+ * Whether a stored unit is one this system reads as pounds and ounces.
+ *
+ * Only a weight, only when it is being shown in pounds, and only when Setup
+ * asked for it. "7 lb 12 oz" is how a baby's weight is said out loud on the
+ * scales and in the clinic; "7.75 lb" is the same number in a form nobody
+ * writes on the back of a hand.
+ */
+export function isCompound(unit, system) {
+  return poundsAndOunces(system) && rule(unit, system)?.unit === 'lb';
+}
+
+/**
+ * A weight in decimal pounds as whole pounds and ounces to one decimal.
+ *
+ * 7.999 lb rounds to 16.0 oz, which is not a reading anybody would write down,
+ * so a carry puts it at 8 lb 0 oz instead.
+ */
+export function splitPounds(pounds) {
+  const v = Number(pounds);
+  if (!Number.isFinite(v)) return { lb: 0, oz: 0 };
+  const sign = v < 0 ? -1 : 1;
+  const abs = Math.abs(v);
+  let lb = Math.floor(abs);
+  let oz = Math.round((abs - lb) * OZ_PER_LB * 10) / 10;
+  if (oz >= OZ_PER_LB) { lb += 1; oz = 0; }
+  return { lb: sign * lb, oz };
+}
+
+/** Whole pounds and ounces back into decimal pounds. */
+export function joinPounds(lb, oz) {
+  return (Number(lb) || 0) + (Number(oz) || 0) / OZ_PER_LB;
+}
+
+/**
+ * A number that is already in the unit on show, dressed for reading.
+ *
+ * For the places that converted once and must not convert again - a chart's
+ * points, a table built from them. `unit` is still the stored one, so this can
+ * tell a weight from anything else.
+ */
+export function fmtShown(shown, unit, system, fallbackDp = 0) {
+  const n = Number(shown);
+  if (!Number.isFinite(n)) return '';
+  if (isCompound(unit, system)) {
+    const { lb, oz } = splitPounds(n);
+    return `${lb} lb ${oz} oz`;
+  }
+  const u = displayUnit(unit, system);
+  const rounded = Number(n.toFixed(decimalsFor(unit, system, fallbackDp)));
+  return u ? `${rounded} ${u}` : String(rounded);
+}
+
 /** "90 cc" or "3 fl oz" - a quantity with its unit, in the current system. */
 export function fmtQty(value, unit, system, fallbackDp = 0) {
   const n = toDisplay(value, unit, system);
   if (!Number.isFinite(n)) return '';
-  const dp = decimalsFor(unit, system, fallbackDp);
-  const shown = Number(n.toFixed(dp));
-  const u = displayUnit(unit, system);
-  return u ? `${shown} ${u}` : String(shown);
+  return fmtShown(n, unit, system, fallbackDp);
 }
 
 /**
@@ -298,7 +459,7 @@ export function fmtQty(value, unit, system, fallbackDp = 0) {
  * print the right label - the two must not be able to disagree.
  */
 export function perWeight(system) {
-  return system === 'us'
+  return usesUS(system, 'weight')
     ? { unit: 'lb', of: (kg) => kg * 2.2046226218 }
     : { unit: 'kg', of: (kg) => kg };
 }
