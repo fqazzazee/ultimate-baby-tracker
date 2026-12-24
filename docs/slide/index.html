@@ -42,6 +42,8 @@
     --mint: #7fd6bc;
     --sky: #8cbbf2;
     --lav: #bfaaf0;
+    --peach: #f5b48f;
+    --lemon: #ecd27a;
 
     /* 1 unit = 1px on a 1600x900 slide, scaled to whatever the viewer has. */
     --u: calc(min(100vw, 177.7778vh) / 1600);
@@ -100,25 +102,25 @@
     letter-spacing: calc(1.9 * var(--u));
     text-transform: uppercase;
     color: var(--mint);
-    margin-top: calc(32 * var(--u));
+    margin-top: calc(24 * var(--u));
   }
 
   h1 {
     font-family: var(--display);
     font-optical-sizing: auto;
     font-weight: 700;
-    font-size: calc(53 * var(--u));
+    font-size: calc(50 * var(--u));
     line-height: 0.95;
     letter-spacing: calc(-1.1 * var(--u));
     text-wrap: balance;
-    margin: calc(15 * var(--u)) 0 0;
+    margin: calc(13 * var(--u)) 0 0;
   }
   h1 em { font-style: normal; color: var(--pink); }
 
   .sub {
-    margin: calc(16 * var(--u)) 0 0;
-    font-size: calc(15.5 * var(--u));
-    line-height: 1.5;
+    margin: calc(14 * var(--u)) 0 0;
+    font-size: calc(15 * var(--u));
+    line-height: 1.45;
     color: var(--ink-2);
     max-width: calc(430 * var(--u));
   }
@@ -127,19 +129,19 @@
      product's own, not decoration. */
   .screens {
     list-style: none;
-    margin: calc(26 * var(--u)) 0 0;
+    margin: calc(20 * var(--u)) 0 0;
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: calc(11 * var(--u));
+    gap: calc(8 * var(--u));
   }
   .screens li {
     display: grid;
     grid-template-columns: calc(74 * var(--u)) 1fr;
     align-items: baseline;
     gap: calc(13 * var(--u));
-    font-size: calc(14 * var(--u));
-    line-height: 1.4;
+    font-size: calc(13.5 * var(--u));
+    line-height: 1.36;
     color: var(--ink-2);
   }
   .screens dfn {
@@ -161,7 +163,7 @@
     align-items: baseline;
     gap: calc(14 * var(--u));
     border-top: calc(1 * var(--u)) solid var(--hairline);
-    padding-top: calc(20 * var(--u));
+    padding-top: calc(16 * var(--u));
   }
   .price .free {
     font-family: var(--display);
@@ -179,7 +181,7 @@
   .price p b { color: var(--ink-2); font-weight: 500; }
 
   .install {
-    margin-top: calc(16 * var(--u));
+    margin-top: calc(13 * var(--u));
     display: flex;
     align-items: center;
     gap: calc(10 * var(--u));
@@ -194,10 +196,10 @@
   .install span { color: var(--pink); }
 
   .fine {
-    margin: calc(12 * var(--u)) 0 0;
+    margin: calc(10 * var(--u)) 0 0;
     font-family: var(--mono);
     font-size: calc(10.5 * var(--u));
-    line-height: 1.7;
+    line-height: 1.6;
     letter-spacing: calc(0.6 * var(--u));
     color: #7a6d90;
   }
@@ -233,7 +235,7 @@
   }
 
   .t-stats { grid-column: 2; }
-  .t-nutrition { grid-column: 3; }
+  .t-plan { grid-column: 3; }
   .tile { display: flex; flex-direction: column; gap: calc(9 * var(--u)); height: 100%; }
   .tile .frame { flex: 1; min-height: 0; }
   figcaption {
@@ -302,22 +304,24 @@
     <p class="eyebrow anim d1">Runs on your own machine</p>
     <h1 class="anim d2">One tap at 3am.<br><em>Answers at the check-up.</em></h1>
     <p class="sub anim d2">
-      Feeds, nappies, sleep, medicine and anything else you invent — logged with one
-      thumb by whoever is holding the baby, and added up into the numbers a
-      pediatrician actually asks for.
+      Feeds, nappies, sleep and anything else you invent — logged with one thumb,
+      and kept as the numbers, the baby book and the vaccination record you will
+      be asked for later.
     </p>
 
     <ul class="screens anim d3">
-      <li style="--tone: var(--pink)"><dfn>Track</dfn><span><b>One tap per event.</b> Feeds and sleep run as timers. Undo for a few seconds after every tap.</span></li>
-      <li style="--tone: var(--sky)"><dfn>History</dfn><span><b>Every entry, and who logged it.</b> Grouped by day, filterable, editable, exports to CSV.</span></li>
-      <li style="--tone: var(--lav)"><dfn>Stats</dfn><span><b>1 to 90 days.</b> Intake per kilo, sleep, nappies and nutrients. Each chart saves as an image.</span></li>
-      <li style="--tone: var(--mint)"><dfn>Alarms</dfn><span><b>“Tell me if she hasn’t fed in three hours.”</b> Rings on time, even in a background tab.</span></li>
+      <li style="--tone: var(--pink)"><dfn>Track</dfn><span><b>One tap per event.</b> Feeds and sleep run as timers. Undo after every tap.</span></li>
+      <li style="--tone: var(--sky)"><dfn>History</dfn><span><b>Every entry, all the way back.</b> Searchable, editable, any range out as a spreadsheet.</span></li>
+      <li style="--tone: var(--peach)"><dfn>Diary</dfn><span><b>A baby book and a health record.</b> Ninety firsts, doctor visits, the vaccinations given.</span></li>
+      <li style="--tone: var(--mint)"><dfn>Plan</dfn><span><b>Baths, nails, the next appointment.</b> A calendar to tick off, and alarms that ring on time.</span></li>
+      <li style="--tone: var(--lav)"><dfn>Stats</dfn><span><b>1 to 90 days.</b> Intake per kilo, sleep, nappies, and each day laid out across the clock.</span></li>
+      <li style="--tone: var(--lemon)"><dfn>Setup</dfn><span><b>Yours to shape.</b> Buttons of your own, metric or US units, a true-black theme for OLED.</span></li>
     </ul>
 
     <div class="close">
       <div class="price anim d4">
         <span class="free">Free</span>
-        <p><b>Self-hosting is free — no accounts, no cloud, no subscription.</b><br>Source-available under the PolyForm Strict License, free for noncommercial use — your entries stay on your machine as plain text you can read.</p>
+        <p><b>No accounts, no cloud, no subscription.</b><br>Source-available under the PolyForm Strict License, free for noncommercial use. Your entries stay on your machine as plain text.</p>
       </div>
       <div class="install anim d4"><span>$</span> ./scripts/install.sh install</div>
       <p class="fine anim d4"><b>github.com/fqazzazee/ultimate-baby-tracker</b><br>LINUX · MACOS · WINDOWS — SERVICE INSTALL, NO ADMIN RIGHTS</p>
@@ -326,22 +330,22 @@
 
   <div class="shots">
     <figure class="frame hero anim d2">
-      <img src="assets/track.webp" alt="The Track screen: tap-to-log buttons for breastfeed, bottle, diaper and sleep on the left, the baby's day and nutrition totals in the middle, and the most recent entries on the right.">
+      <img src="assets/track.webp" alt="The Track screen: tap-to-log buttons for breastfeed, bottle and diaper on the left, the baby's day and today's plan in the middle, and the most recent entries on the right.">
     </figure>
 
     <div class="row">
       <figure class="frame phone anim d3">
-        <img src="assets/phone.webp" alt="The same tracker on a phone, showing Amara's totals for the day and the nutrition card.">
+        <img src="assets/phone.webp" alt="The same tracker on a phone in the black theme: the Diary's Health page, with the next appointment and the vaccinations given so far.">
       </figure>
 
       <figure class="tile t-stats anim d3">
-        <figcaption><span style="--tone: var(--lav)">Stats</span> · last 30 days</figcaption>
-        <div class="frame"><img src="assets/stats.webp" alt="Daily averages and a column chart of millilitres of milk per day across a month."></div>
+        <figcaption><span style="--tone: var(--lav)">Stats</span> · day pattern</figcaption>
+        <div class="frame"><img src="assets/stats.webp" alt="The day-pattern chart: one row per day from midnight to midnight, sleeps and feeds lining up into a routine across two weeks."></div>
       </figure>
 
-      <figure class="tile t-nutrition anim d4">
-        <figcaption><span style="--tone: var(--pink)">Setup</span> · nutrition</figcaption>
-        <div class="frame"><img src="assets/nutrition.webp" alt="Nutrition settings with editable formula profiles and tick boxes for which nutrients to show."></div>
+      <figure class="tile t-plan anim d4">
+        <figcaption><span style="--tone: var(--mint)">Plan</span> · calendar</figcaption>
+        <div class="frame"><img src="assets/plan.webp" alt="A month on the calendar: dots for tasks done and still to do, a star on milestone days and a stethoscope on the day of a doctor visit."></div>
       </figure>
     </div>
   </div>

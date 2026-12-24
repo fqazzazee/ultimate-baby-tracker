@@ -2,7 +2,7 @@
   "name": "ultimate-baby-tracker",
   "version": "1.16.0",
   "displayName": "Ultimate Baby Tracker",
-  "description": "One-tap newborn tracker: feeds, diapers, sleep, custom buttons and programmable alarms. Zero dependencies, plain-text storage.",
+  "description": "One-tap newborn tracker: feeds, diapers, sleep, a milestone diary, doctor visits with a vaccination record, a task calendar, alarms and statistics. Self-hosted, zero dependencies, plain-text storage.",
   "type": "module",
   "main": "server.js",
   "scripts": {

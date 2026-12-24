@@ -4,12 +4,17 @@
 [![Website — help and FAQ](https://img.shields.io/badge/Website-help%20%26%20FAQ-8fc4f0?style=for-the-badge&labelColor=46313f)](https://ultimate-baby-tracker.safeqbit.com)
 [![Buy me a coffee](https://img.shields.io/badge/%E2%98%95%20Buy%20me%20a%20coffee-support%20the%20project-ffdd00?style=for-the-badge&labelColor=46313f)](https://buymeacoffee.com/fqazzazee)
 
-[![Ultimate Baby Tracker: one tap at 3am, answers at the check-up — the Track screen on a laptop and a phone, a month of daily intake in Stats, and editable formula profiles in Setup](docs/slide/slide.png)](https://fqazzazee.github.io/ultimate-baby-tracker/docs/slide/)
+[![Ultimate Baby Tracker: one tap at 3am, answers at the check-up — the Track screen on a laptop, the Diary's Health page on a phone in the black theme, the day-pattern chart in Stats, and a month on the Plan calendar](docs/slide/slide.png)](https://fqazzazee.github.io/ultimate-baby-tracker/docs/slide/)
 
 
 One-tap tracking for a newborn: feeds, diapers, sleep, baths, medicine, and
 anything else you care to invent. Works in any modern browser, on a laptop, a
 desktop or a phone.
+
+Around the taps it keeps the rest of the first year: a **diary** of firsts and
+milestones, the **doctor visits** with a vaccination record you can print, a
+**calendar** for baths, nails and the next appointment, **alarms**, and the
+**statistics** a check-up asks for.
 
 **Self-hosted** and **local**: it needs no internet connection, and has no
 accounts, no cloud, no build step and no dependencies. Your entries stay on your
@@ -157,7 +162,7 @@ every update, so updating cannot touch them.
 
 | | |
 | --- | --- |
-| **Track** | One tap per event. Breastfeeds and sleeps are timers, and a breastfeed times each side separately — switch with one tap, and the card tells you which breast to start on next. A toast offers Undo for a few seconds after every tap. |
+| **Track** | One tap per event. Breastfeeds and sleeps are timers, and a breastfeed times each side separately — switch with one tap, and the card tells you which breast to start on next. A toast offers Undo for a few seconds after every tap. Today's share of the calendar sits on the same screen, and so does a card for recording a doctor visit. |
 | **History** | Everything logged, as far back as it goes: by day with a one-line summary of each, filterable, searchable, editable, with a jump to any date. **Export** any range — all time included — as a spreadsheet with a column per field, a day-by-day summary, or JSON. |
 | **Diary** | A baby book that fills in as you go. About ninety firsts and milestones — first hiccups, first smile, first steps — one tap each, with the date and the age that day; a word list that counts; moments of your own; and a printable page of the lot. Described, never scored: nothing is ever marked late. Its **Health** page keeps the **doctor visits**: who you saw, the vaccinations given, tests, measurements, what the doctor said and the next appointment — read back as a vaccination record you can print. Names only: it never says what is due. |
 | **Plan** | A calendar for the things that happen on a day: bath on Sundays, nails every ten days, the next vaccination. Schedule one of your buttons or anything of your own, once or repeating, and tick it off — a task tied to a button ticks itself when that button is logged. Today's share shows on Track. **Alarms** live here too. |
@@ -168,8 +173,8 @@ Also: multiple babies and multiple carers (every entry records who did it),
 optional 4-digit profile PINs, nutrition worked out from the cc you already log
 over a rolling 24 hours to a month, metric or US units (ml/fl oz, kg/lb, cm/in,
 °C/°F) chosen together or one kind at a time, weights as pounds and ounces if
-you like, unit pairs of your own, light, dark and true-black (OLED) themes, and spacing that
-grows with your system text size.
+you like, unit pairs of your own, light, dark and true-black (OLED) themes,
+and spacing that grows with your system text size.
 
 ## Where your data goes
 
@@ -196,9 +201,9 @@ than a second copy of a disk that can fail once.
 ## Read more
 
 - **[Manual](docs/manual.md)** — how to use it: the Track screen, history and
-  export, the diary, the calendar, nutrition, statistics and the printable
-  report, metric/US units, custom buttons, alarms,
-  backup and restore, and the HTTP API
+  export, the diary, doctor visits and the health record, the calendar,
+  nutrition, statistics and the printable report, metric/US units, themes,
+  custom buttons, alarms, backup and restore, and the HTTP API
 - **[Installing](docs/install.md)** — every installer flag, the service on each
   platform, what an update does
 - **[Security](SECURITY.md)** — **read this before exposing it to anything**
