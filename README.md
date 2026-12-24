@@ -158,15 +158,17 @@ every update, so updating cannot touch them.
 | | |
 | --- | --- |
 | **Track** | One tap per event. Breastfeeds and sleeps are timers, and a breastfeed times each side separately — switch with one tap, and the card tells you which breast to start on next. A toast offers Undo for a few seconds after every tap. |
-| **History** | Everything logged, grouped by day, filterable, editable. Exports to CSV. |
-| **Stats** | Intake, feeds, diapers, sleep, pumping, nursing by side and nutrients over 1–90 days, with the figures a check-up asks for. Buttons you invent are charted too, from the fields you gave them. Pick which charts you want; each downloads as an image, or **📋 Report** puts as many as you like into one printable file. |
-| **Alarms** | "Tell me if she hasn't fed in three hours." Rings on time while the page is open; allow notifications and a desktop browser nudges you from a background tab too. |
-| **Setup** | Babies, people, metric or US measurements, which metrics to track and in what order, which milks to offer, which charts to draw, custom buttons, backup and restore, and backups on a schedule. |
+| **History** | Everything logged, as far back as it goes: by day with a one-line summary of each, filterable, searchable, editable, with a jump to any date. **Export** any range — all time included — as a spreadsheet with a column per field, a day-by-day summary, or JSON. |
+| **Diary** | A baby book that fills in as you go. About ninety firsts and milestones — first hiccups, first smile, first steps — one tap each, with the date and the age that day; a word list that counts; moments of your own; and a printable page of the lot. Described, never scored: nothing is ever marked late. |
+| **Plan** | A calendar for the things that happen on a day: bath on Sundays, nails every ten days, the next vaccination. Schedule one of your buttons or anything of your own, once or repeating, and tick it off — a task tied to a button ticks itself when that button is logged. Today's share shows on Track. **Alarms** live here too. |
+| **Stats** | Intake, feeds, diapers, sleep, pumping, nursing by side and nutrients over 1–90 days, with the figures a check-up asks for — including the average time between feeds — and a day-pattern chart that lays each day out across the clock so you can watch a routine form. Buttons you invent are charted too, from the fields you gave them. Pick which charts you want; each downloads as an image, or **📋 Report** puts as many as you like into one printable file. |
+| **Setup** | Babies, people, metric or US measurements or a mix of the two, which metrics to track and in what order, which milks to offer, which charts to draw, custom buttons, backup and restore, and backups on a schedule. |
 
 Also: multiple babies and multiple carers (every entry records who did it),
 optional 4-digit profile PINs, nutrition worked out from the cc you already log
 over a rolling 24 hours to a month, metric or US units (ml/fl oz, kg/lb, cm/in,
-°C/°F) with unit pairs of your own, light and dark themes, and spacing that
+°C/°F) chosen together or one kind at a time, weights as pounds and ounces if
+you like, unit pairs of your own, light and dark themes, and spacing that
 grows with your system text size.
 
 ## Where your data goes
@@ -174,7 +176,7 @@ grows with your system text size.
 Plain text, on your machine, in one folder you can copy anywhere:
 
 ```
-config.json    babies, people, buttons, alarms, milk profiles, settings
+config.json    babies, people, buttons, alarms, schedules, milk profiles, settings
 events.log     one JSON object per line, append-only
 timers.json    timers currently running
 alarms.json    snooze / last-fired state
@@ -193,8 +195,9 @@ than a second copy of a disk that can fail once.
 
 ## Read more
 
-- **[Manual](docs/manual.md)** — how to use it: the Track screen, nutrition,
-  statistics and the printable report, metric/US units, custom buttons, alarms,
+- **[Manual](docs/manual.md)** — how to use it: the Track screen, history and
+  export, the diary, the calendar, nutrition, statistics and the printable
+  report, metric/US units, custom buttons, alarms,
   backup and restore, and the HTTP API
 - **[Installing](docs/install.md)** — every installer flag, the service on each
   platform, what an update does

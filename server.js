@@ -189,9 +189,18 @@ function exportCSV(url) {
   const config = store.getConfig();
   const babyName = (id) => config.babies.find((b) => b.id === id)?.name || id || '';
   const userName = (id) => config.users.find((u) => u.id === id)?.name || id || '';
-  const typeLabel = (id) => config.eventTypes.find((t) => t.id === id)?.label || id || '';
+  const typeLabel = (id) => config.eventTypes.find((t) => t.id === id)?.label
+    || store.SYSTEM_TYPES[id] || id || '';
   const babyId = url.searchParams.get('babyId') || 'all';
-  const events = store.listEvents({ babyId, limit: 0 }).reverse();
+  // Everything, as it always was, unless the request narrows it. The app's own
+  // export sheet builds its files in the browser; these are for a script.
+  const events = store.listEvents({
+    babyId,
+    typeId: url.searchParams.get('typeId') || undefined,
+    since: url.searchParams.get('since') || undefined,
+    until: url.searchParams.get('until') || undefined,
+    limit: 0,
+  }).reverse();
   /**
    * The unit the `amount` field of this button declares.
    *
@@ -322,6 +331,9 @@ async function handleAPI(req, res, url) {
           babyId: url.searchParams.get('babyId') || 'all',
           typeId: url.searchParams.get('typeId') || undefined,
           since: url.searchParams.get('since') || undefined,
+          // The far end of a range: one day of last March is one day's entries
+          // to send, not everything from that day to this.
+          until: url.searchParams.get('until') || undefined,
           limit: Number(url.searchParams.get('limit')) || 500,
         }),
       });

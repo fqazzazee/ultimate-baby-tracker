@@ -1,15 +1,16 @@
-/** The three main screens: Track, History and Alarms. */
+/** The Track screen, the alarm list, and the entry row every list shares. */
 
 import {
-  state, config, currentBaby, runningTimer, openSheet,
+  state, config, currentBaby, runningTimer, openSheet, offlineBar,
 } from './core.js';
 import { api } from './api.js';
 import {
-  esc, fmtTime, fmtDate, fmtAgo, fmtSpan, fmtClock, fmtMinutes, babyAge, dayKey, ringState,
+  esc, fmtTime, fmtAgo, fmtSpan, fmtClock, fmtMinutes, babyAge, dayKey, ringState,
 } from './util.js';
 import {
-  typeOf, userOf, toneStyle, activeTypes, trackedMetrics, summarize, alertFor,
+  typeOf, userOf, toneStyle, activeTypes, trackedMetrics, summarize, alertFor, iconOf,
 } from './ui.js';
+import { todaysPlan, taskRow } from './calendar.js';
 import {
   nutritionOn, shownNutrients, totalNutrients, fmtNutrient, isIntake,
   referenceFor, referenceLine, nutrientMeta, tidy, milkFor, milkTypeIds,
@@ -55,10 +56,6 @@ function todayStats() {
     if (e.typeId === 'sleep') sleepMin += Number(d.duration) || 0;
   }
   return { feeds, volume, wet, poop, sleepMin, total: events.length };
-}
-
-function offlineBar() {
-  return state.connected ? '' : '<div class="offline-bar">Offline — changes will retry</div>';
 }
 
 /* ------------------------------------------------------------- track view */
@@ -436,7 +433,33 @@ function alarmStrip() {
         <div class="small muted">${r.snoozed ? 'snoozed' : r.ringing ? 'due now' : 'next in'}
           <span data-countdown="${esc(new Date(r.target).toISOString())}">…</span></div>
       </div>
-      <button class="btn sm" data-act="tab" data-tab="alarms">Alarms</button>
+      <button class="btn sm" data-act="open-alarms">Alarms</button>
+    </div>`;
+}
+
+/**
+ * What the calendar has down for today, where it will actually be seen.
+ *
+ * A plan that only exists on its own tab is a plan nobody looks at, so today's
+ * share of it rides on the Track screen with the one button each line needs.
+ * Anything still owed from earlier comes first. With nothing planned for today
+ * the card is not drawn at all - most days, for most people, this screen is
+ * exactly as it was.
+ */
+function planCard() {
+  const { today, late } = todaysPlan();
+  if (!today.length && !late.length) return '';
+  const cfg = config();
+  const open = today.filter((x) => x.state !== 'done').length + late.length;
+  return `
+    <div class="card plan-card">
+      <div class="row" style="align-items:center;margin-bottom:8px">
+        <div class="grow" style="flex:1;min-width:0"><b>🗓️ Today's plan</b>
+          <span class="small muted">· ${open ? `${open} to do` : 'all done'}</span></div>
+        <button class="btn sm" data-act="tab" data-tab="plan">Calendar</button>
+      </div>
+      ${late.map((it) => taskRow(it, cfg, { showDay: true })).join('')}
+      ${today.map((it) => taskRow(it, cfg)).join('')}
     </div>`;
 }
 
@@ -506,7 +529,7 @@ export function renderTrack() {
   const cfg = config();
   if (!cfg.babies.length) return onboarding();
 
-  const status = `${heroCard()}${nutritionCard()}${timerCards()}${alarmStrip()}`;
+  const status = `${heroCard()}${timerCards()}${planCard()}${nutritionCard()}${alarmStrip()}`;
   const recent = recentStrip();
 
   return `
@@ -533,83 +556,51 @@ function onboarding() {
     </div>`;
 }
 
-/* ----------------------------------------------------------- history view */
+/* -------------------------------------------------------------- entry row */
 
-function entryRow(e, cfg) {
+/**
+ * One entry as a row: on Track's "Just now", in History, anywhere.
+ *
+ * `ago` is off for older days in History - "3 months ago" on every row of a
+ * day whose heading already says which day it is tells nobody anything.
+ *
+ * A milestone or a ticked-off task leads with what it was ("First smile",
+ * "Cut nails") rather than with the name of its kind, since that is the part
+ * somebody scanning the list is looking for.
+ */
+function entryRow(e, cfg, { ago = true } = {}) {
   const type = typeOf(cfg, e.typeId);
   const user = userOf(cfg, e.userId);
   const baby = cfg.babies.find((b) => b.id === e.babyId);
   const alert = alertFor(e, type);
-  const detail = summarize(e, type, cfg);
+  let title;
+  if (type.system) {
+    const word = e.data?.key === 'word';
+    title = `${esc(word ? `“${e.data?.title || ''}”` : e.data?.title || type.label)}
+      <span class="muted" style="font-weight:600">${esc(word ? 'New word' : type.label)}${e.note ? ` · ${esc(e.note)}` : ''}</span>`;
+  } else {
+    const detail = summarize(e, type, cfg);
+    title = `${esc(type.label)}${detail ? ` <span class="muted" style="font-weight:600">${detail}</span>` : ''}`;
+  }
   return `
     <div class="entry" style="${toneStyle(type.tone)}" data-act="edit-event" data-id="${esc(e.id)}" role="button" tabindex="0">
-      <div class="ico">${esc(type.emoji)}</div>
+      <div class="ico">${esc(iconOf(e, type))}</div>
       <div class="body">
-        <div class="title">${esc(type.label)}${detail ? ` <span class="muted" style="font-weight:600">${detail}</span>` : ''}</div>
-        <div class="meta">${esc(user.emoji)} ${esc(user.name)}${cfg.babies.length > 1 && baby ? ` · ${esc(baby.name)}` : ''} · ${esc(fmtAgo(e.at))}</div>
+        <div class="title">${title}</div>
+        <div class="meta">${esc(user.emoji)} ${esc(user.name)}${cfg.babies.length > 1 && baby ? ` · ${esc(baby.name)}` : ''}${ago ? ` · ${esc(fmtAgo(e.at))}` : ''}</div>
         ${alert ? `<div class="pill alert" style="margin-top:4px">⚠️ ${esc(alert)}</div>` : ''}
       </div>
       <div class="when">${esc(fmtTime(e.at))}</div>
     </div>`;
 }
 
-export function renderHistory() {
-  const cfg = config();
-  const all = eventsForBaby();
-  const filtered = state.historyType === 'all' ? all : all.filter((e) => e.typeId === state.historyType);
-
-  const groups = new Map();
-  for (const e of filtered) {
-    const key = dayKey(e.at);
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(e);
-  }
-
-  const filterChips = `
-    <div class="chip-strip" style="padding-left:0;padding-right:0">
-      <button class="chip" data-act="filter-type" data-type="all" aria-pressed="${state.historyType === 'all'}">All</button>
-      ${activeTypes(cfg).map((t) => `
-        <button class="chip" style="${toneStyle(t.tone)}" data-act="filter-type" data-type="${esc(t.id)}"
-          aria-pressed="${state.historyType === t.id}">${esc(t.emoji)} ${esc(t.label)}</button>`).join('')}
-    </div>`;
-
-  const rangeSeg = `
-    <div class="seg" style="margin-bottom:12px">
-      ${[1, 3, 7, 14, 30].map((d) => `
-        <button data-act="range" data-days="${d}" aria-pressed="${state.historyDays === d}">${d}d</button>`).join('')}
-    </div>`;
-
-  const body = groups.size
-    ? [...groups.entries()].map(([key, list]) => {
-        const dayTotal = list.reduce((acc, e) => acc + (Number(e.data?.amount) || 0), 0);
-        return `
-          <div class="day-head">
-            <span>${esc(fmtDate(list[0].at))}</span>
-            <span class="muted small">${list.length} entries${dayTotal ? ` · ${esc(fmtQty(dayTotal, 'cc', unitSystem(cfg), 0))}` : ''}</span>
-          </div>
-          ${list.map((e) => entryRow(e, cfg)).join('')}`;
-      }).join('')
-    : '<div class="empty"><span class="big">🧸</span>Nothing logged in this range yet.</div>';
-
-  return `
-    ${offlineBar()}
-    <div class="wrap">
-      <div class="section-title">History</div>
-      ${rangeSeg}
-      ${filterChips}
-      ${state.data?.eventsTruncated ? `
-        <div class="small muted" style="margin:0 0 10px">
-          Showing the newest ${esc(String(all.length))} entries for this range; older days in it are left out.
-          Pick a shorter range, or use Export CSV for everything.
-        </div>` : ''}
-      ${body}
-      <button class="btn wide" data-act="export" style="margin-top:14px">⬇️ Export CSV</button>
-    </div>`;
-}
-
 /* ------------------------------------------------------------ alarms view */
 
-export function renderAlarms() {
+/**
+ * The alarm list, without a page around it: it is one half of the Plan tab now,
+ * and calendar.js draws the frame it sits in.
+ */
+export function alarmsBody() {
   const cfg = config();
   const instances = state.data?.alarms || [];
 
@@ -657,9 +648,11 @@ export function renderAlarms() {
   }).join('');
 
   return `
-    ${offlineBar()}
-    <div class="wrap">
-      <div class="section-title">Alarms &amp; reminders</div>
+      <p class="small muted" style="margin:0 4px 10px">
+        An alarm watches a gap — “three hours since the last feed” — and rings
+        until it is answered. For something on a day, like a bath on Sundays,
+        use the calendar.
+      </p>
       ${cards || '<div class="empty"><span class="big">⏰</span>No alarms yet.</div>'}
       <button class="btn primary wide" data-act="add-alarm" style="margin-top:8px">➕ New alarm</button>
       <p class="small muted" style="margin-top:14px;text-align:center">
@@ -667,8 +660,7 @@ export function renderAlarms() {
         A phone pauses a page it is not showing, though: with the screen locked
         or another app in front, an alarm cannot ring or notify until you come back.
       </p>
-      ${notifyNotice()}
-    </div>`;
+      ${notifyNotice()}`;
 }
 
-export { entryRow };
+export { entryRow, offlineBar };

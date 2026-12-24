@@ -43,7 +43,7 @@ import { state, config, currentBaby, openSheet, closeSheet, toast } from './core
 import { saveFile } from './api.js';
 import * as sound from './sound.js';
 import { esc, babyAge } from './util.js';
-import { UNIT_SYSTEMS, unitSystem } from './units.js';
+import { UNIT_SYSTEMS, unitSystem, unitChoice, systemHint } from './units.js';
 import {
   analyse, chartSections, summaryCard, fetchSlice, STATS_RANGES,
 } from './stats.js';
@@ -81,7 +81,8 @@ export function openReportSheet() {
 
   draft = {
     days: state.statsDays,
-    units: unitSystem(cfg),
+    // Metric, US, or `custom` - the household's own mix, when it has one.
+    units: unitChoice(cfg),
     // `null` means "everything this range offers, as the screen has it set".
     // A real Set only appears once somebody unticks something, so a range
     // change does not have to reconcile a stale selection against a new list.
@@ -192,7 +193,7 @@ function sheetHTML(baby) {
 
     <label class="field"><span class="lab">Measurements</span>
       <div class="seg">
-        ${UNIT_SYSTEMS.map((u) => `
+        ${reportSystems().map((u) => `
           <button type="button" data-report-seg="units" data-value="${u.value}"
             aria-pressed="${u.value === draft.units}">${esc(u.label)}</button>`).join('')}
       </div>
@@ -276,6 +277,14 @@ function chartListHTML() {
  * pounds must not leave the app in pounds, and must not flicker every screen
  * behind the sheet on its way through.
  */
+/** Metric and US, and the household's own mix where Setup has one. */
+function reportSystems() {
+  const cfg = config();
+  if (!cfg.settings?.unitMix && unitChoice(cfg) !== 'custom') return UNIT_SYSTEMS;
+  const mixed = { ...cfg, settings: { ...(cfg.settings || {}), units: 'custom' } };
+  return [...UNIT_SYSTEMS, { value: 'custom', label: 'Mix', hint: systemHint(unitSystem(mixed)) }];
+}
+
 async function readRange(cfg, baby, days, units) {
   // The same slice the Statistics screen reads, carried-in sleep included, so
   // a report never disagrees with the screen it was built from.
@@ -284,9 +293,9 @@ async function readRange(cfg, baby, days, units) {
   const asked = { ...cfg, settings: { ...(cfg.settings || {}), units } };
   const { rows, avg, sum } = analyse(asked, events, days, REPORT_WIDTH, carry);
   const sections = chartSections(asked, {
-    rows, avg, sum, events, days, baby, width: REPORT_WIDTH,
+    rows, avg, sum, events, days, baby, width: REPORT_WIDTH, carry,
   });
-  return { asked, rows, avg, sum, sections };
+  return { asked, rows, avg, sum, sections, events };
 }
 
 async function generate(baby) {
@@ -297,10 +306,10 @@ async function generate(baby) {
   }
 
   try {
-    const { asked, rows, avg, sum } = data;
+    const { asked, rows, avg, sum, events } = data;
     const html = reportHTML({
       baby, days, units, sections: picked, tables,
-      summary: summary ? summaryCard(asked, { rows, avg, sum, baby, hourly: days === 1 }) : '',
+      summary: summary ? summaryCard(asked, { rows, avg, sum, baby, hourly: days === 1, events }) : '',
     });
     const name = `report-${slug(baby.name)}-${new Date().toISOString().slice(0, 10)}.html`;
     await saveFile(new Blob([html], { type: 'text/html;charset=utf-8' }), name);
@@ -373,7 +382,7 @@ function rangeLine(days) {
 }
 
 function reportHTML({ baby, days, units, sections, summary, tables }) {
-  const system = UNIT_SYSTEMS.find((u) => u.value === units);
+  const system = reportSystems().find((u) => u.value === units);
   const age = babyAge(baby.birthDate);
   const title = `${baby.name} — tracker report`;
 
