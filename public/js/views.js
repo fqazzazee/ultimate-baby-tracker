@@ -10,7 +10,7 @@ import {
 import {
   typeOf, userOf, toneStyle, activeTypes, trackedMetrics, summarize, alertFor, iconOf,
 } from './ui.js';
-import { todaysPlan, taskRow } from './calendar.js';
+import { todaysPlan, taskRow, buttonPlans, buttonPlanText } from './calendar.js';
 import { visitCard } from './health.js';
 import { isVisit, visitLine } from './visits.js';
 import {
@@ -465,7 +465,7 @@ function planCard() {
     </div>`;
 }
 
-function typeCard(type) {
+function typeCard(type, plan = null) {
   const last = lastOfType(type.id);
   const running = runningTimer(type.id);
   const presets = type.presets?.length ? type.presets : [{ id: null, label: type.label, emoji: type.emoji, data: {} }];
@@ -497,7 +497,10 @@ function typeCard(type) {
         <div class="emoji">${esc(type.emoji)}</div>
         <div class="grow" style="flex:1;min-width:0">
           <div class="label">${esc(type.label)}${type.mode === 'timer' ? ' <span class="pill">timer</span>' : ''}${
-            upNext ? ` <span class="pill next-side">next: ${esc(upNext.toLowerCase())}</span>` : ''}</div>
+            upNext ? ` <span class="pill next-side">next: ${esc(upNext.toLowerCase())}</span>` : ''}${
+            // What the calendar has this button down for; a tap opens that day.
+            plan ? ` <button type="button" class="pill plan${plan.state === 'due' ? ' due' : ''}" data-act="plan-open"
+              data-day="${esc(plan.key)}" title="Open this day in the calendar">🗓️ ${esc(buttonPlanText(plan))}</button>` : ''}</div>
           <div class="since">${sinceText}</div>
         </div>
       </div>
@@ -533,6 +536,7 @@ export function renderTrack() {
 
   const status = `${heroCard()}${timerCards()}${planCard()}${nutritionCard()}${alarmStrip()}`;
   const recent = recentStrip();
+  const plans = buttonPlans();
 
   return `
     ${offlineBar()}
@@ -540,7 +544,7 @@ export function renderTrack() {
       ${status ? `<section class="col-status">${status}</section>` : ''}
       <section class="col-log">
         <div class="section-title">Tap to log</div>
-        ${activeTypes(cfg).map(typeCard).join('')}
+        ${activeTypes(cfg).map((t) => typeCard(t, plans.get(t.id))).join('')}
         ${visitCard()}
       </section>
       ${recent ? `<section class="col-recent">${recent}</section>` : ''}

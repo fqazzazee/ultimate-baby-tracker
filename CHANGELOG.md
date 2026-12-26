@@ -3,6 +3,52 @@
 Notable changes, newest first. Versions follow [semantic versioning](https://semver.org),
 and the version in `package.json` is what the header and the About card display.
 
+## 1.17.0 — 2026-12-25
+
+### Added
+
+- **Charts for the calendar's own tasks.** A task of your own in Plan — "Cut
+  nails", "Vitamin D drops" — gets a chart on the Stats screen under *From the
+  calendar*: a column on each day it was ticked off, counted on the day the
+  tick was for, as the calendar counts it. Setup → Charts from the calendar has
+  a switch for each; repeating tasks arrive on, one-offs off. The ticks stay
+  out of every total and average, as before.
+- **What was planned, behind what was done.** Those charts, and the *Entries
+  per day* chart of any button the calendar has a schedule for, draw a faint
+  column on each day the thing was planned. A line underneath keeps the score
+  — *Done on 5 of 7 planned days* — the table gains a Planned column, and the
+  printable report carries all of it.
+
+- **Tap a day on a chart to open it in History.** A second tap on a column —
+  or a click, or Enter — goes to that day's entries.
+- **The Diary's days on the charts.** A ⭐, 🩺 or 💉 over the day of a
+  milestone, a doctor visit or a vaccination, on every chart drawn by the day
+  and in the report, with the same days listed in words above the charts.
+  Marked, never counted. Setup → Statistics → Diary days on the charts.
+- **Since the last visit.** A range beside the day counts on Stats and in the
+  report: from the last doctor visit before today to now, up to 90 days.
+- **A button knows its schedule.** Its Track card says *planned today* or
+  *next: Sunday* and opens the calendar there; its row under Setup → Tracked
+  metrics says what it is planned for and has a 🗓️ that plans it.
+- **Keep ringing until it is done.** A timed task can ring like an alarm from
+  its time until it is logged or ticked off, on any device. Snooze and *Not
+  today* are per device.
+- **Any, in the planner.** A schedule on a button with several choices can be
+  for any of them, and that is now what a new one starts as.
+
+### Changed
+
+- A button that ships with the app (Bath, Medicine) now has its chart switched
+  on once the calendar has a schedule for it. The switch under Setup → Charts
+  from your own buttons still turns it off.
+- **A schedule that names a choice now means it.** *Medicine · Vitamin D* used
+  to be ticked by any medicine logged that day; it now takes an entry that says
+  Vitamin D. The planner used to pick a button's first choice when none was
+  chosen, so a schedule made that way reads as that choice: open it and pick
+  **Any** if every entry should count. Amounts and colours never narrow a
+  schedule — a bottle planned with the 30 cc button is still ticked by any
+  bottle.
+
 ## 1.16.0 — 2026-12-23
 
 ### Added

@@ -27,7 +27,7 @@ import {
 } from './diary.js';
 import {
   renderPlan, loadPlan, planKey, planScope, planMonth, openTaskSheet, completeTask,
-  checkTaskReminders,
+  checkTaskReminders, taskAlarms, answerTaskAlarm,
 } from './calendar.js';
 import { MILESTONE_TYPE } from './milestones.js';
 import { VISIT_TYPE } from './visits.js';
@@ -35,7 +35,7 @@ import { openVisitSheet, printHealthRecord } from './health.js';
 import { dayKeyOf, addDaysKey, addMonths, parseDay } from './schedule.js';
 import { unitMix } from './units.js';
 import {
-  renderStats, loadStats, statsKey, statsScope,
+  renderStats, loadStats, statsKey, statsScope, statsDaysShown,
 } from './stats.js';
 import { openReportSheet } from './report.js';
 import { toggleTable, downloadChart } from './charts.js';
@@ -99,7 +99,7 @@ function contextStrip() {
 }
 
 function tabbar() {
-  const dueCount = (state.data?.alarms || []).filter((a) => ringState(a).ringing).length;
+  const dueCount = ringable().filter((a) => ringState(a).ringing).length;
   return `
     <nav class="tabbar">
       ${TABS.map((t) => `
@@ -269,8 +269,17 @@ function tick() {
 
 /* ------------------------------------------------------------------ alarms */
 
+/**
+ * Everything that can ring: the alarms the server worked out, and the timed
+ * tasks set to ring until done, which the page works out for itself - see
+ * taskAlarms in calendar.js. An alarm comes first when both are due.
+ */
+function ringable() {
+  return [...(state.data?.alarms || []), ...(state.data ? taskAlarms() : [])];
+}
+
 function ringingInstance() {
-  return (state.data?.alarms || []).find((a) => ringState(a).ringing) || null;
+  return ringable().find((a) => ringState(a).ringing) || null;
 }
 
 function checkAlarms() {
@@ -305,6 +314,7 @@ function showRingOverlay(inst) {
   document.querySelector('.ring-overlay')?.remove();
   const cfg = config();
   const firstType = inst.typeIds?.[0] ? typeOf(cfg, inst.typeIds[0]) : null;
+  if (inst.taskId) return showTaskRing(inst, firstType);
   const el = document.createElement('div');
   el.className = 'ring-overlay';
   el.innerHTML = `
@@ -348,12 +358,60 @@ function showRingOverlay(inst) {
   document.body.appendChild(el);
 }
 
+/**
+ * The overlay for a task that rings until it is done.
+ *
+ * The same box an alarm gets, with the task's own way of being answered: the
+ * first button does the thing - logs the button it is tied to, or ticks it
+ * off - through the path the calendar's own row takes. Snooze and Dismiss are
+ * kept on this device; see taskAlarms.
+ */
+function showTaskRing(inst, type) {
+  const el = document.createElement('div');
+  el.className = 'ring-overlay';
+  el.innerHTML = `
+    <div class="ring-box">
+      <div class="big">${esc(inst.emoji)}</div>
+      <h2 style="margin:12px 0 4px">${esc(inst.label)}</h2>
+      <p class="muted" style="margin:0">${esc(inst.babyName)} · due <span data-countdown="${esc(inst.dueAt)}">now</span></p>
+      <div class="ring-actions">
+        <button class="btn primary wide" data-ring="done">${type ? `${esc(type.emoji)} Log ${esc(type.label)} now` : '✓ Done'}</button>
+        <button class="btn wide" data-ring="snooze">😴 Snooze ${inst.snoozeMinutes} min</button>
+        <button class="btn wide" data-ring="dismiss">Not today</button>
+      </div>
+    </div>`;
+
+  el.addEventListener('click', async (ev) => {
+    const btn = ev.target.closest('[data-ring]');
+    if (!btn) return;
+    const action = btn.dataset.ring;
+    sound.stopRinging();
+    el.remove();
+    if (action === 'dismiss') {
+      answerTaskAlarm(inst, 'dismiss');
+    } else {
+      // Doing it may open a form - a measurement, a timer to stop - so the
+      // ring stands down while that is filled in. Once the entry exists the
+      // task is done and there is nothing left to ring; if the form is
+      // abandoned, it comes back.
+      answerTaskAlarm(inst, 'snooze', action === 'done' ? 3 : inst.snoozeMinutes);
+      if (action === 'snooze') toast({ icon: '😴', text: `Snoozed ${inst.snoozeMinutes} min`, tone: 'lavender' });
+      else await completeTask(inst.taskId, inst.day);
+    }
+    state.ringingKey = null;
+    render();
+  });
+
+  document.body.appendChild(el);
+  return undefined;
+}
+
 /* -------------------------------------------------------------- delegation */
 
 /** The line printed under an exported chart, so the file explains itself. */
 function chartFooter() {
   const baby = currentBaby();
-  const days = state.statsDays;
+  const days = statsDaysShown();
   return `${baby ? `${baby.name} · ` : ''}last ${days} day${days === 1 ? '' : 's'}`
     + ` · exported ${new Date().toLocaleDateString()} · ${state.data?.app?.name || 'Ultimate Baby Tracker'}`;
 }
@@ -443,8 +501,16 @@ function findEvent(id) {
 const ACTIONS = {
   tab: (el) => goTab(el.dataset.tab),
   'stats-range': (el) => {
-    state.statsDays = Number(el.dataset.days);
-    store.set('statsDays', state.statsDays);
+    // "Since the last visit" is a range of its own; a day count turns it off
+    // and is remembered for when there is no visit to count from.
+    if (el.dataset.since) {
+      state.statsSince = el.dataset.since;
+    } else {
+      state.statsSince = null;
+      state.statsDays = Number(el.dataset.days);
+      store.set('statsDays', state.statsDays);
+    }
+    store.set('statsSince', state.statsSince);
     return ensureStats();
   },
   /** How far back the Nutrition card on Track looks: 24h, 3d, 7d or 30d. */
@@ -603,6 +669,17 @@ const ACTIONS = {
     store.set('planView', 'alarms');
     return goTab('plan');
   },
+  /** A button's schedule pill on Track: the calendar, on the day it names. */
+  'plan-open': (el) => {
+    if (!parseDay(el.dataset.day)) return null;
+    state.planDay = el.dataset.day;
+    state.planMonth = el.dataset.day.slice(0, 7);
+    state.planView = 'calendar';
+    store.set('planView', 'calendar');
+    return goTab('plan');
+  },
+  /** Setup's way in: plan the button whose row this is. */
+  'plan-type': (el) => openTaskSheet(null, { typeId: el.dataset.id }),
   'plan-month': (el) => {
     if (el.dataset.step === 'today') {
       state.planMonth = null;
@@ -813,6 +890,27 @@ async function boot() {
   });
   document.addEventListener('keydown', (ev) => {
     if (ev.key === 'Escape' && sheetOpen()) closeSheet();
+  });
+  // A day on a chart opens that day in History. A mouse has already seen the
+  // tooltip by hovering, so a click goes straight there. A finger has not: its
+  // first tap is what shows the tooltip, and only a second tap on the same day
+  // goes - otherwise no value on a phone could be read without leaving the
+  // screen. Enter does it from the keyboard, where focus showed the tooltip.
+  let dayArmed = null;
+  const dayBand = (target) => (state.tab === 'stats' ? target.closest?.('.viz-band[data-day]') : null);
+  document.addEventListener('pointerdown', (ev) => {
+    const band = dayBand(ev.target);
+    dayArmed = band && (ev.pointerType === 'mouse' || document.activeElement === band) ? band : null;
+  }, true);
+  document.addEventListener('click', (ev) => {
+    const band = dayBand(ev.target);
+    if (band && band === dayArmed) showHistoryDay(band.dataset.day);
+    dayArmed = null;
+  });
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key !== 'Enter') return;
+    const band = dayBand(ev.target);
+    if (band) showHistoryDay(band.dataset.day);
   });
   // Charts are laid out in CSS pixels, so a width change needs a redraw.
   let resizeTimer = null;

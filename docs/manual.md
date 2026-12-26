@@ -266,6 +266,10 @@ to your browser's region.
   a **doctor visit** (see [Doctor visits](#doctor-visits)), or *something of
   my own* with a name and a picture. A dozen common ones — cut nails, vitamin D
   drops, tummy time — fill in with one tap.
+- **Which** — for a button with more than one choice on it. **Any** counts
+  every entry on that button; naming one — *Vitamin D* on Medicine, *Poop* on
+  Diaper — counts only an entry that says so. The line under **What** spells
+  out which you have picked.
 - **When** — a day, and optionally a time.
 - **Repeats** — once, every *N* days, weekly on the weekdays you pick, or
   monthly (on the 31st means the last day of a shorter month). A repeating
@@ -274,12 +278,25 @@ to your browser's region.
   the app open chimes and shows a note with a **Done** button, and a
   notification too where those are allowed. It is a nudge, not an alarm: it
   does not ring until answered, and each device nudges once.
+- **Keep ringing until it is done** — offered under *Remind me*. From its time
+  the task rings in the same full-screen box an alarm does, and stops by
+  itself the moment the thing is logged or ticked off, on any device. *Snooze*
+  and *Not today* quiet it on the device you tap them on only — "done" is in
+  the log and reaches every phone, "not now" is not. It rings for the baby on
+  screen, and only on its own day: an occurrence that went by is a line under
+  *Still to do*, not a ring the morning after. This is the one to use for
+  "vitamin D at nine" rather than a time-of-day alarm, which rings just as
+  loudly but cannot know the drops were given.
 - **For** — one baby or every baby, when there is more than one.
 
 **How a task gets ticked.** A task tied to a button is done on a day *that
 button was logged* — from the calendar, from the Track screen, or by somebody
 who never opened the calendar. The bath is the fact; the tick is read off the
-log. A task of your own is ticked with **✓ Done**, which writes one entry —
+log. Where the schedule names one choice on the button, the entry has to say
+it: *Medicine · Vitamin D* is ticked by a dose of vitamin D however it was
+logged, and not by a dose of anything else. What decides it is what the entry
+says — a medicine's name, a ticked yes/no — never an amount or a colour, so a
+120 cc bottle still ticks a schedule planned with the 90 cc button. A task of your own is ticked with **✓ Done**, which writes one entry —
 "✅ Cut nails" — into History; deleting that entry un-ticks the day. Either way
 there is no second record of what was done to drift out of step with the log.
 
@@ -292,6 +309,16 @@ editing. Tapping a task's picture edits its schedule.
 **Today's plan** on the Track screen shows today's share with the same
 buttons, so the plan is seen where the day is actually lived. With nothing
 planned for today the card is not there.
+
+**A button knows its schedule.** A card on the Track screen whose button is in
+the calendar carries a 🗓️ pill beside its name: *planned today* until it is
+logged, then *next: Sunday*. Tapping it opens the calendar on that day. In
+**Setup → Tracked metrics** each row says what its button is planned for, and
+the 🗓️ beside **Edit** opens **Plan something** with that button already picked.
+
+**How well a plan was kept** is on the Stats screen: each task of your own has a
+chart there, and a button with a schedule has the planned days drawn behind its
+own — see [Statistics](#statistics).
 
 Like alarms, reminders run in the page: a phone that has put the tab to sleep
 cannot be reached until you come back to it.
@@ -557,6 +584,55 @@ column the sum and the segments the split — right for minutes in the pram besi
 minutes carried, wrong for a morning and an evening temperature. It is a
 separate switch from combining because it is a stronger claim, and only you know
 which of your fields it is true of.
+
+**Tap a day to read it.** On any chart drawn by the day, tapping a column shows
+its value, and tapping it again — or clicking it with a mouse, or pressing
+Enter on it — opens that day in History, where a column that looks wrong gets
+explained.
+
+**The Diary's days are marked.** A ⭐ over a day is a milestone, a 🩺 a doctor
+visit and a 💉 a visit where vaccinations were given — so the night after the
+two-month jabs explains itself on the sleep chart. *Also in this range*, above
+the charts, lists the same days in words, each a tap from History. They are
+marked, never counted: no figure on the screen includes one. The switch is
+**Setup → Statistics → Diary days on the charts**.
+
+**Since the last visit.** Once a doctor visit is on record, **🩺 Since visit**
+sits beside the range picker: every chart from the day of the last visit to
+today, which is the stretch a check-up asks about. It counts from the last
+visit *before* today, so it still means the previous one on the morning of the
+next. If that was more than 90 days ago the charts reach back 90 and the line
+under the picker says so. The report's range picker offers the same span.
+
+**The calendar is on the charts too.** A schedule in **Plan** shows up here one
+of two ways, according to which kind it is:
+
+- **Tied to a button** — "Bath on Sundays". The button's *Entries per day* chart
+  gains a faint column behind each day the calendar had it down for. A filled
+  column over it is a day that was kept, a faint one standing alone is a day
+  that went by, and a filled one with nothing behind it was not planned at all.
+  A schedule that names one choice goes on that choice's chart instead —
+  *Medicine · Vitamin D* on the chart that counts vitamin D, where a dose of
+  something else cannot fill its column. For a button that ships with the app,
+  putting it in the calendar is what switches that chart on; untick it under
+  **Charts from your own buttons** if you would rather not have it.
+- **A task of your own** — "Cut nails". It gets a chart to itself under *From the
+  calendar*: a column on each day it was ticked off, over the same faint columns
+  for the days it was planned. A tick counts on the day it was *for*, so nails
+  owed since Sunday and cut on Tuesday are Sunday's here exactly as they are on
+  the calendar. **Setup → Charts from the calendar** has a switch for each; a
+  repeating task arrives switched on and a one-off arrives off, since a single
+  appointment is one column.
+
+Under either, one line keeps the score — *Done on 5 of 7 planned days* — counted
+the way the calendar ticks: a planned day is kept if the thing was done that day
+at all. Today is left out of the score until it is done, for the reason it is
+left out of the averages. The table under each chart has a **Planned** column,
+so none of this is readable by colour alone. Three things it does not do: the
+one-day view has neither the charts nor the overlay, because a schedule is about
+days and that view is hours; nothing is drawn past today, which is what the
+calendar is for; and a count that shares a chart with another metric (*Put them
+on one chart*) is drawn without its plan.
 
 **Pounds and ounces are one measurement.** In the field editor a number field can
 name another field as its smaller unit, with how many of it make one whole — 16

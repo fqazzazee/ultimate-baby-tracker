@@ -45,7 +45,7 @@ import * as sound from './sound.js';
 import { esc, babyAge } from './util.js';
 import { UNIT_SYSTEMS, unitSystem, unitChoice, systemHint } from './units.js';
 import {
-  analyse, chartSections, summaryCard, fetchSlice, STATS_RANGES,
+  analyse, chartSections, summaryCard, fetchSlice, STATS_RANGES, statsDaysShown, momentsOf, momentsCard,
 } from './stats.js';
 import { slug } from './charts.js';
 
@@ -80,7 +80,7 @@ export function openReportSheet() {
   }
 
   draft = {
-    days: state.statsDays,
+    days: statsDaysShown(),
     // Metric, US, or `custom` - the household's own mix, when it has one.
     units: unitChoice(cfg),
     // `null` means "everything this range offers, as the screen has it set".
@@ -175,6 +175,18 @@ export function openReportSheet() {
   return undefined;
 }
 
+/**
+ * How many days "since the last doctor visit" comes to, when that is a range
+ * the day counts beside it do not already offer. The Stats screen looked the
+ * visit up; this only reads what it found.
+ */
+function sinceVisit() {
+  const visit = state.stats.lastVisit?.babyId === state.babyId ? state.stats.lastVisit : null;
+  if (!visit) return 0;
+  const days = Math.min(STATS_RANGES[STATS_RANGES.length - 1], visit.ago + 1);
+  return STATS_RANGES.includes(days) ? 0 : days;
+}
+
 function sheetHTML(baby) {
   return `
     <h3>📋 Report for ${esc(baby.name)}</h3>
@@ -188,6 +200,10 @@ function sheetHTML(baby) {
         ${STATS_RANGES.map((d) => `
           <button type="button" data-report-seg="days" data-value="${d}"
             aria-pressed="${d === draft.days}">${d}d</button>`).join('')}
+        ${sinceVisit() ? `
+          <button type="button" data-report-seg="days" data-value="${sinceVisit()}"
+            aria-pressed="${sinceVisit() === draft.days}"
+            title="Since the last doctor visit">🩺 ${sinceVisit()}d</button>` : ''}
       </div>
     </label>
 
@@ -288,14 +304,18 @@ function reportSystems() {
 async function readRange(cfg, baby, days, units) {
   // The same slice the Statistics screen reads, carried-in sleep included, so
   // a report never disagrees with the screen it was built from.
-  const { events, carry } = await fetchSlice(state.babyId || 'all', days);
+  const slice = await fetchSlice(state.babyId || 'all', days);
+  const { events, carry, ticks } = slice;
 
   const asked = { ...cfg, settings: { ...(cfg.settings || {}), units } };
   const { rows, avg, sum } = analyse(asked, events, days, REPORT_WIDTH, carry);
+  // The Diary's days, marked on the charts as the screen marks them - under
+  // the same switch, so a report never carries marks the screen has off.
+  const moments = days === 1 || cfg.stats?.charts?.moments === false ? [] : momentsOf(slice.moments);
   const sections = chartSections(asked, {
-    rows, avg, sum, events, days, baby, width: REPORT_WIDTH, carry,
+    rows, avg, sum, events, days, baby, width: REPORT_WIDTH, carry, ticks, moments,
   });
-  return { asked, rows, avg, sum, sections, events };
+  return { asked, rows, avg, sum, sections, events, moments };
 }
 
 async function generate(baby) {
@@ -306,9 +326,11 @@ async function generate(baby) {
   }
 
   try {
-    const { asked, rows, avg, sum, events } = data;
+    const { asked, rows, avg, sum, events, moments } = data;
     const html = reportHTML({
       baby, days, units, sections: picked, tables,
+      // Only with a chart to carry the marks: the list is their key.
+      moments: picked.length ? momentsCard(moments, { links: false }) : '',
       summary: summary ? summaryCard(asked, { rows, avg, sum, baby, hourly: days === 1, events }) : '',
     });
     const name = `report-${slug(baby.name)}-${new Date().toISOString().slice(0, 10)}.html`;
@@ -381,7 +403,7 @@ function rangeLine(days) {
   return days === 1 ? fmt(to) : `${fmt(from)} – ${fmt(to)}`;
 }
 
-function reportHTML({ baby, days, units, sections, summary, tables }) {
+function reportHTML({ baby, days, units, sections, summary, tables, moments = '' }) {
   const system = reportSystems().find((u) => u.value === units);
   const age = babyAge(baby.birthDate);
   const title = `${baby.name} — tracker report`;
@@ -423,6 +445,7 @@ function reportHTML({ baby, days, units, sections, summary, tables }) {
 </div>
 
 ${summary ? `<section class="rep-summary"><h2 class="rep-group">Summary</h2>${summary}</section>` : ''}
+${moments ? `<section class="rep-summary rep-moments">${moments}</section>` : ''}
 ${body || '<p class="rep-empty">No charts were selected.</p>'}
 
 <footer class="rep-foot">
@@ -511,6 +534,9 @@ h1 { font-size: 1.5rem; margin: 0 0 6px; }
   break-inside: avoid; page-break-inside: avoid;
 }
 .rep-summary { padding-top: 2px; }
+.rep-moments { padding-top: 10px; font-size: 0.9rem; }
+.rep-moments .range-day { padding: 3px 0; }
+.rep-moments .small { font-size: 0.8rem; color: var(--muted); }
 .rep-summary .rep-group { margin-top: 10px; }
 /* display:block on a summary removes the disclosure marker the browser
    would otherwise draw, so the triangle is drawn here instead. Without one,
@@ -553,6 +579,8 @@ h1 { font-size: 1.5rem; margin: 0 0 6px; }
 .viz-ref-label { fill: var(--muted); font-size: 10px; font-weight: 700; }
 .viz-mark.s1, .viz-dot-mark.s1 { fill: var(--viz-1); }
 .viz-mark.s2, .viz-dot-mark.s2 { fill: var(--viz-2); }
+.viz-moment-glyph { font-size: 11px; }
+.viz-plan { fill: color-mix(in srgb, var(--viz-1) 38%, var(--surface)); }
 .viz-line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 .viz-line.s1 { stroke: var(--viz-1); }
 .viz-line.s2 { stroke: var(--viz-2); }
@@ -563,6 +591,7 @@ h1 { font-size: 1.5rem; margin: 0 0 6px; }
 .viz-dot { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
 .viz-dot.s1 { background: var(--viz-1); }
 .viz-dot.s2 { background: var(--viz-2); }
+.viz-dot.plan { background: color-mix(in srgb, var(--viz-1) 38%, var(--surface)); }
 .viz-table table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
 .viz-table th, .viz-table td {
   padding: 5px 8px; text-align: right; border-bottom: 1px solid var(--line);

@@ -19,6 +19,11 @@ import {
 } from './units.js';
 import { trackedMetrics, activeTypes, careEvents } from './ui.js';
 import { dayPatternChart, feedGaps } from './pattern.js';
+import { isMilestone } from './milestones.js';
+import { VISIT_TYPE, isVisit, visitLine } from './visits.js';
+import {
+  TASK_TYPE, dayKeyOf, appliesTo, planByDay, describeRepeat, presetTerms, indexCompletions,
+} from './schedule.js';
 import { supportsSides } from './feeding.js';
 import {
   columnChart, groupedColumnChart, stackedColumnChart, lineChart, legend, tableTwin, chartCard,
@@ -49,6 +54,7 @@ function chartPrefs(cfg) {
     clock: on('clock'),
     sides: on('sides'),
     pattern: on('pattern'),
+    moments: on('moments'),
   };
 }
 
@@ -70,8 +76,157 @@ export function customChartOn(cfg, type, metricKey) {
   // ever being the same key.
   const want = cfg?.stats?.buttons?.[type.id];
   const value = want && typeof want === 'object' ? want[metricKey] : undefined;
-  return value === undefined ? !type.builtin : value !== false;
+  if (value !== undefined) return value !== false;
+  // A button the calendar has a schedule for is the exception among the ones
+  // that ship: putting "Bath on Sundays" in the plan is asking whether it
+  // happened, and the chart that counts it is where that is answered. Only
+  // that chart - its other fields are still nobody's request.
+  return !type.builtin || plannedMetrics(cfg, type).has(metricKey);
 }
+
+/* ------------------------------------------------------ what the plan said */
+
+/**
+ * WHERE THE CALENDAR MEETS THE CHARTS.
+ *
+ * A schedule in Plan is one of two things (see schedule.js), and each reaches
+ * this screen its own way:
+ *
+ *  - Tied to a button - "Bath on Sundays". Whether it was done is read off the
+ *    log, so the button's own count chart already is its chart. All this adds
+ *    is the plan behind the columns: which days it was down for.
+ *  - A task of its own - "Cut nails". Done by a `task` entry, which is not care
+ *    and is kept out of every total and average here. It gets a chart of its
+ *    own, built with the same column chart, from those entries alone.
+ *
+ * Both are about days, as a schedule is: the one-day view, which is hours, has
+ * neither. And both end today - a chart of what happened has nothing to say
+ * about next Sunday, which is what the calendar is for.
+ */
+
+const tasksOf = (cfg) => (Array.isArray(cfg?.tasks) ? cfg.tasks.filter((t) => t && t.id) : []);
+
+/**
+ * Which of a button's charts a schedule on it belongs to.
+ *
+ * "Bath on Sundays" is counted by the chart of baths. "Medicine · Vitamin D"
+ * is not counted by the chart of medicines - a dose of something else would
+ * fill its column - but by the one that counts Vitamin D, which the button
+ * already has. So a schedule whose preset asks for exactly one thing
+ * (presetTerms) goes on that thing's chart, and every other on the count.
+ *
+ * One that asks for two things at once has no chart of its own to sit on; it
+ * falls back to the count, and the score under it is still worked out the way
+ * the calendar ticks it.
+ */
+function planMetric(type, task) {
+  const terms = presetTerms(type, task.presetId);
+  if (terms.length !== 1) return 'count';
+  const [t] = terms;
+  const metrics = chartableMetrics(type);
+  const hit = t.kind === 'toggle'
+    ? metrics.find((m) => m.kind === 'toggle' && m.key === t.key)
+    : metrics.find((m) => m.kind === 'option' && m.field === t.key && m.option === t.value);
+  return hit ? hit.key : 'count';
+}
+
+/** The schedules that belong on one of a button's charts. */
+const tasksOn = (cfg, type, metricKey) => tasksOf(cfg)
+  .filter((t) => t.typeId === type.id && planMetric(type, t) === metricKey);
+
+/** The charts of this button that have a schedule drawn on them. */
+export const plannedMetrics = (cfg, type) => new Set(
+  tasksOf(cfg).filter((t) => t.typeId === type.id).map((t) => planMetric(type, t)),
+);
+
+/** The schedules of their own: the ones ticked with Done rather than by a button. */
+export const ownTasks = (cfg) => tasksOf(cfg).filter((t) => !t.typeId);
+
+/**
+ * Whether a task of your own gets a chart.
+ *
+ * A repeating one does unless switched off: it was put in the calendar to be
+ * kept up, and how well it was is the chart. A one-off does not unless asked -
+ * a single appointment is one column, and a screen of those is a list written
+ * the hard way.
+ */
+export function taskChartOn(cfg, task) {
+  const value = cfg?.stats?.tasks?.[task.id];
+  return value === undefined ? (task.repeat || 'none') !== 'none' : value !== false;
+}
+
+/** How a task is written on a chart, as the calendar writes it. */
+export const taskLabel = (task) => ({ emoji: task.emoji || '📌', title: task.title || 'Task' });
+
+/**
+ * Everything logged in the range, indexed the way the calendar indexes it, so
+ * "was that day kept?" gets the calendar's answer rather than a second opinion.
+ */
+const planIndex = (cfg, events, ticks) => indexCompletions(
+  [...(events || []), ...(ticks || [])], { types: cfg.eventTypes },
+);
+
+/**
+ * What these schedules had down for the days the chart shows, as
+ * day -> `{ n, kept }`, or null when there is no plan to draw.
+ */
+function planFor(tasks, rows, plan) {
+  if (!plan || !rows.length) return null;
+  const mine = tasks.filter((t) => appliesTo(t, plan.babyId));
+  if (!mine.length) return null;
+  const days = planByDay(mine, {
+    fromKey: rows[0].day, toKey: rows[rows.length - 1].day, babyId: plan.babyId, index: plan.index,
+  });
+  return days.size ? days : null;
+}
+
+/**
+ * Lay a plan over a chart's rows: each gets `plan` and the words for its state.
+ *
+ * `missed` is how this chart says a planned day went by - "not done" for a
+ * task, "not logged" for a button. Today is never missed, only still to do.
+ */
+function withPlan(data, days, missed) {
+  const today = dayKeyOf();
+  return data.map((r) => {
+    const cell = days.get(r.day);
+    const n = cell?.n || 0;
+    const kept = !!n && cell.kept >= n;
+    let planTip = '';
+    if (kept) planTip = 'planned';
+    else if (n) planTip = r.day === today ? 'planned, still to do' : `planned, ${missed}`;
+    else if (r.value > 0) planTip = 'not planned';
+    return { ...r, plan: n, kept, planTip, open: !!n && !kept && r.day === today };
+  });
+}
+
+/**
+ * The sentence under a chart with a plan on it.
+ *
+ * Counted in days, which is how the calendar ticks: a planned day is kept when
+ * the thing was done that day at all. Today is left out of the score while it
+ * is still open, for the reason it is left out of the averages - a day that is
+ * not over has not been missed.
+ */
+function planNote(data, done) {
+  // Ticks with no plan under them: the schedule was changed after they were
+  // made. They are still drawn; there is just nothing to score them against.
+  if (!data.some((r) => r.plan)) return 'Nothing in this range was planned as the schedule stands now.';
+  const planned = data.filter((r) => r.plan && !r.open);
+  const kept = planned.filter((r) => r.kept).length;
+  const score = planned.length
+    ? `${done} on ${kept} of ${planned.length} planned day${planned.length === 1 ? '' : 's'}`
+    : '';
+  const today = data.some((r) => r.open) ? 'today\'s is still to do' : '';
+  const text = [score, today].filter(Boolean).join(' — ');
+  return `${text.charAt(0).toUpperCase()}${text.slice(1)}. The faint columns are the days the calendar had it down for.`;
+}
+
+const planLegend = (done) => legend([
+  { slot: 's1', label: done }, { slot: 'plan', label: 'Planned' },
+]);
+
+const planColumn = { label: 'Planned', get: (r) => r.plan || '—' };
 
 /* ------------------------------------------------- charts from any button */
 
@@ -297,7 +452,43 @@ const bucketKey = (date) => `${date.getFullYear()}-${date.getMonth() + 1}-${date
 /* ------------------------------------------------------------------- data */
 
 /** Which baby and range a slice is for. */
-export const statsScope = () => `${state.babyId || 'all'}|${state.statsDays}`;
+export const statsScope = () => `${state.babyId || 'all'}|${state.statsSince || ''}|${state.statsDays}`;
+
+/**
+ * How many days the screen is showing.
+ *
+ * Usually the range that was picked. With "since the last visit" picked it is
+ * however long ago that was, which is only known once the slice that looked the
+ * visit up has arrived - until then, and for a baby with no visit on record,
+ * the picked range stands in.
+ */
+export function statsDaysShown() {
+  return state.stats.scope === statsScope() && state.stats.days ? state.stats.days : state.statsDays;
+}
+
+/** The longest range any chart here is drawn over. */
+const MAX_DAYS = STATS_RANGES[STATS_RANGES.length - 1];
+
+/**
+ * The last doctor visit before today, as `{ day, title, ago }`, or null.
+ *
+ * Before today, because the range it sets is for the appointment you are about
+ * to walk into: "since the last visit" asked in the waiting room must not mean
+ * "since the one I recorded ten minutes ago". Today's becomes the last visit
+ * tomorrow.
+ */
+async function lastVisitBefore(babyId, today = dayKeyOf()) {
+  const { events } = await api.events({ babyId, typeId: VISIT_TYPE, limit: 20 });
+  // Checked again here rather than trusted to the filter: an edition whose
+  // store ignores `typeId` must find no visit, not mistake a bottle for one.
+  const hit = (events || []).find((e) => isVisit(e) && dayKeyOf(e.at) < today);
+  if (!hit) return null;
+  const day = dayKeyOf(hit.at);
+  return {
+    babyId, day, title: hit.data?.title || 'Doctor visit',
+    ago: daysBetween(startOfDay(new Date(hit.at)), startOfDay()),
+  };
+}
 
 /**
  * Identifies the slice currently held, so a stale one can be spotted.
@@ -356,19 +547,77 @@ export async function fetchSlice(babyId, days) {
     if (at >= since) events.push(e);
     else if (at + spanMinutes(e) * 60_000 > since) carry.push(e);
   }
-  return { events, carry };
+  // The ticks are handed back apart for exactly that reason: they draw the
+  // charts of the calendar's own tasks and touch nothing else. A tick is never
+  // made ahead of its day, so one that answers a day in the range was written
+  // inside it and is already in this slice.
+  const ticks = (all || []).filter((e) => e.typeId === TASK_TYPE && e.data?.taskId && e.data?.taskDue);
+  // And the Diary's days - milestones and doctor visits - which are counted
+  // nowhere and only marked: see momentsOf.
+  const moments = (all || []).filter((e) => (isMilestone(e) || isVisit(e))
+    && new Date(e.at).getTime() >= since);
+  return { events, carry, ticks, moments };
+}
+
+/**
+ * The days of a range on which something else happened, newest first, as
+ * `{ day, emoji, text }`.
+ *
+ * A chart of sleep cannot say why the night of the 14th was a bad one, and the
+ * Diary can: that was the day of the two-month vaccinations. A vaccination
+ * comes first on its day, then a visit, then a milestone - the order of how
+ * likely each is to be the reason a column looks the way it does.
+ */
+export function momentsOf(events) {
+  const rank = (e) => (isVisit(e) ? ((e.data?.vaccines || []).length ? 0 : 1) : 2);
+  return (events || [])
+    .slice()
+    .sort((a, b) => (dayKeyOf(b.at).localeCompare(dayKeyOf(a.at)) || rank(a) - rank(b)))
+    .map((e) => {
+      if (isVisit(e)) {
+        const line = visitLine(e);
+        return {
+          day: dayKeyOf(e.at),
+          emoji: (e.data?.vaccines || []).length ? '💉' : '🩺',
+          text: `${e.data?.title || 'Doctor visit'}${line ? ` · ${line}` : ''}`,
+        };
+      }
+      return { day: dayKeyOf(e.at), emoji: '⭐', text: e.data?.title || 'Milestone' };
+    });
+}
+
+/** Rows with each day's moments on them, for the strip above a plot. */
+function withMoments(rows, moments) {
+  if (!moments.length) return rows;
+  const byDay = new Map();
+  for (const m of moments) {
+    if (!byDay.has(m.day)) byDay.set(m.day, []);
+    byDay.get(m.day).push(m);
+  }
+  return rows.map((r) => (byDay.has(r.day) ? { ...r, marks: byDay.get(r.day) } : r));
 }
 
 /** Pull the range's entries once; every chart on the screen reads this slice. */
 export async function loadStats() {
   const key = statsKey();
   const scope = statsScope();
-  const days = state.statsDays;
+  const babyId = state.babyId || 'all';
   try {
-    const { events, carry } = await fetchSlice(state.babyId || 'all', days);
-    state.stats = { key, scope, days, events, carry, loading: false, error: null };
+    // Looked up every time, not only when the range asks for it: whether there
+    // is a visit to count from is what decides if the button is offered at all.
+    const lastVisit = state.babyId ? await lastVisitBefore(babyId) : null;
+    // From the visit's own day through today, so the day of the appointment
+    // is the first column - and no further back than any other range goes.
+    const days = state.statsSince === 'visit' && lastVisit
+      ? Math.min(MAX_DAYS, lastVisit.ago + 1)
+      : state.statsDays;
+    const { events, carry, ticks, moments } = await fetchSlice(babyId, days);
+    if (scope !== statsScope()) return; // another baby or range was picked meanwhile
+    state.stats = {
+      key, scope, days, events, carry, ticks, moments, lastVisit, loading: false, error: null,
+    };
   } catch (err) {
-    state.stats = { ...state.stats, key, scope, days, loading: false, error: err.message };
+    state.stats = { ...state.stats, key, scope, days: state.statsDays, loading: false, error: err.message };
   }
 }
 
@@ -558,6 +807,8 @@ function dailyRows(cfg, events, days, carry = []) {
     const d = addDays(today, -i);
     rows.set(bucketKey(d), {
       date: d,
+      // The same key the calendar and History name a day by.
+      day: dayKeyOf(d),
       from: d.getTime(),
       to: addDays(d, 1).getTime(),
       label: d.toLocaleDateString([], { day: 'numeric', month: 'numeric' }),
@@ -775,11 +1026,19 @@ function rangeRow(hourly, cfg) {
   const systems = cfg.settings?.unitMix || choice === 'custom'
     ? [...UNIT_SYSTEMS, { value: 'custom', label: 'Mix', hint: systemHint(unitSystem({ settings: { ...cfg.settings, units: 'custom' } })) }]
     : UNIT_SYSTEMS;
+  // "Since the last visit" is offered once there is a visit to count from, and
+  // it is a range like the others: picking it un-presses the day counts.
+  const visit = state.stats.lastVisit?.babyId === state.babyId ? state.stats.lastVisit : null;
+  const since = state.statsSince === 'visit' && !!visit;
   return `<div class="viz-filter">
     <div class="seg">
       ${STATS_RANGES.map((d) => `
-        <button data-act="stats-range" data-days="${d}" aria-pressed="${state.statsDays === d}">${d}d</button>`).join('')}
+        <button data-act="stats-range" data-days="${d}" aria-pressed="${!since && state.statsDays === d}">${d}d</button>`).join('')}
     </div>
+    ${visit ? `<div class="seg mini">
+      <button data-act="stats-range" data-since="visit" aria-pressed="${since}"
+        title="From the ${esc(visit.title.toLowerCase())} on ${esc(longDay(visit.day))} to today">🩺 Since visit</button>
+    </div>` : ''}
     <div class="seg mini" role="group" aria-label="Measurement system">
       ${systems.map((u) => `
         <button data-act="set-units" data-value="${u.value}" aria-pressed="${choice === u.value}"
@@ -788,8 +1047,49 @@ function rangeRow(hourly, cfg) {
     <button class="btn sm" data-act="report" title="Build a printable report from these charts">📋 Report</button>
     <span class="small muted">${hourly
       ? 'Today, hour by hour. Every chart below covers it.'
-      : 'Every chart below covers this range.'}</span>
+      : `${since ? `${esc(sinceLine(visit))} ` : ''}Every chart below covers this range. Tap a day on one, then tap it again, to open that day in History.`}</span>
   </div>`;
+}
+
+const longDay = (key) => {
+  const [y, m, d] = key.split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
+};
+
+/** What "since the last visit" came to, and where it had to stop. */
+function sinceLine(visit) {
+  const days = visit.ago + 1;
+  const what = `Since the ${visit.title.toLowerCase()} on ${longDay(visit.day)}`;
+  return days > MAX_DAYS
+    ? `${what}, which was ${visit.ago} days ago — the charts reach back ${MAX_DAYS}.`
+    : `${what} — ${days} days.`;
+}
+
+/**
+ * The Diary's days in this range, in words.
+ *
+ * The charts mark them with a glyph over the day; this is the same list where
+ * it can be read, which a glyph and a tooltip cannot promise on a touchscreen
+ * or to a screen reader. Each line opens its day in History. Six, newest
+ * first: past that it is the Diary's job, and the marks are still on the plots.
+ */
+export function momentsCard(moments, { links = true } = {}) {
+  if (!moments.length) return '';
+  const shown = moments.slice(0, 6);
+  const more = moments.length - shown.length;
+  const line = (m) => `${esc(m.emoji)} <b>${esc(longDay(m.day))}</b> · ${esc(m.text)}`;
+  return `
+    <div class="card">
+      <b>📖 Also in this range</b>
+      <div class="range-days">
+        ${shown.map((m) => (links
+          ? `<button type="button" class="range-day" data-act="history-day" data-day="${esc(m.day)}">${line(m)}</button>`
+          : `<div class="range-day">${line(m)}</div>`)).join('')}
+      </div>
+      <p class="small muted" style="margin:8px 0 0">
+        ${more > 0 ? `And ${more} earlier. ` : ''}Each is marked above its day on the charts below — none of them is counted in any figure.
+      </p>
+    </div>`;
 }
 
 export function renderStats() {
@@ -799,7 +1099,7 @@ export function renderStats() {
     return `<div class="wrap"><div class="empty"><span class="big">📊</span>Add a baby and log a few entries — the charts fill themselves in.</div></div>`;
   }
 
-  const days = state.statsDays;
+  const days = statsDaysShown();
   const hourly = days === 1;
 
   if (state.stats.error) {
@@ -809,7 +1109,8 @@ export function renderStats() {
     return `<div class="wrap">${rangeRow(hourly, cfg)}<div class="empty"><span class="big">📊</span>Reading the log…</div></div>`;
   }
   const carry = state.stats.carry || [];
-  if (!state.stats.events.length && !carry.length) {
+  const ticks = state.stats.ticks || [];
+  if (!state.stats.events.length && !carry.length && !ticks.length) {
     return `<div class="wrap">
       ${rangeRow(hourly, cfg)}
       <div class="empty"><span class="big">🧸</span>Nothing logged ${hourly ? 'today' : `in the last ${days} days`} yet.</div>
@@ -817,17 +1118,19 @@ export function renderStats() {
   }
 
   const { rows, avg, sum } = analyse(cfg, state.stats.events, days, chartWidth(), carry);
+  const charts = chartPrefs(cfg);
+  const moments = hourly || !charts.moments ? [] : momentsOf(state.stats.moments);
   const sections = chartSections(cfg, {
-    rows, avg, sum, events: state.stats.events, days, baby, width: chartWidth(), carry,
+    rows, avg, sum, events: state.stats.events, days, baby, width: chartWidth(), carry, ticks, moments,
   });
   const on = trackedMetrics(cfg);
-  const charts = chartPrefs(cfg);
 
   return `
     <div class="wrap">
       <div class="section-title">Statistics · ${esc(baby.name)}</div>
       ${rangeRow(hourly, cfg)}
       ${summaryCard(cfg, { rows, avg, sum, baby, hourly, events: state.stats.events })}
+      ${momentsCard(moments)}
       ${groupedHTML(sections.filter((x) => x.on))}
       ${untrackedNote({ ...on, sides: sections.some((x) => x.id === 'viz-sides') }, charts)}
 
@@ -873,6 +1176,14 @@ function groupHeading(group) {
       <p class="small muted" style="margin:-4px 4px 10px">
         Drawn from the fields each button records. Choose which of them appear —
         and whether they share a chart — in Setup → Statistics.
+      </p>`;
+  }
+  if (group === 'From the calendar') {
+    return `<div class="section-title">From the calendar</div>
+      <p class="small muted" style="margin:-4px 4px 10px">
+        The tasks of your own in Plan, a column for each day one was ticked off
+        and a faint one behind it for each day it was planned. Choose which of
+        them appear in Setup → Statistics.
       </p>`;
   }
   return '';
@@ -967,8 +1278,13 @@ export function summaryCard(cfg, { rows, avg, sum, baby, hourly, events = null }
  * everything here is a chart that could genuinely be drawn, and `on` is only
  * whether the screen was asked to.
  */
-export function chartSections(cfg, { rows, avg, sum, events, days, baby, width, carry = [] }) {
+export function chartSections(cfg, {
+  rows: plain, avg, sum, events, days, baby, width, carry = [], ticks = [], moments = [],
+}) {
   const hourly = days === 1;
+  // The Diary's days ride on the rows, so every chart built from them carries
+  // the same marks over the same days without knowing it does.
+  const rows = hourly ? plain : withMoments(plain, moments);
   const sys = unitSystem(cfg);
   const weight = Number(baby.weightKg) || 0;
   const on = trackedMetrics(cfg);
@@ -1006,8 +1322,14 @@ export function chartSections(cfg, { rows, avg, sum, events, days, baby, width, 
   }
   // Hour of day against a range of one day would plot today against today.
   if (on.feeds && !hourly) add('viz-clock', 'When feeds happen', want.clock, clockChart(cfg, events, width));
-  for (const c of customCards(cfg, rows, avg, width, hourly)) {
+  // Schedules are about days, so the one-day view - which is hours - has no
+  // plan on its charts and no charts of the calendar's own tasks.
+  const plan = hourly ? null : { babyId: baby.id, index: planIndex(cfg, events, ticks) };
+  for (const c of customCards(cfg, rows, avg, width, hourly, plan)) {
     add(c.id, c.label, true, c.parts, 'Your own buttons');
+  }
+  for (const c of taskCards(cfg, rows, width, plan)) {
+    add(c.id, c.label, true, c.parts, 'From the calendar');
   }
   return out;
 }
@@ -1426,7 +1748,7 @@ const cardId = (type, metrics) =>
 const isMeasured = (m) => m.agg === 'last' || m.agg === 'avg';
 
 /** One metric, one chart. The shape this screen had before combining existed. */
-function singleCard(cfg, type, m, rows, avg, width, hourly) {
+function singleCard(cfg, type, m, rows, avg, width, hourly, plan = null) {
   const sys = unitSystem(cfg);
   const id = `${type.id}.${m.key}`;
   // `has` is whether anything was recorded that day, which is not the same
@@ -1436,9 +1758,16 @@ function singleCard(cfg, type, m, rows, avg, width, hourly) {
   const data = rows.map((r) => ({
     ...r, value: metricValue(m, r.custom[id]), has: !!r.custom[id]?.n,
   }));
-  if (!data.some((r) => r.has)) return null;
+  // What the calendar had this button down for, on the chart that counts it -
+  // see planMetric. Only ever a chart of how many: a planned bath is one bath,
+  // which is a number on a count axis and nothing at all on an axis of minutes.
+  const days = m.agg === 'count' ? planFor(tasksOn(cfg, type, m.key), rows, plan) : null;
+  // A planned day with nothing logged is the day this overlay exists to show,
+  // so a range of nothing but those still draws.
+  if (!data.some((r) => r.has) && !days) return null;
 
   if (isMeasured(m)) return measuredCard(cfg, type, m, data, width, hourly);
+  if (days) return plannedCountCard(type, m, withPlan(data, days, 'not logged'), avg.custom[id] || 0, width);
 
   const mean = avg.custom[id] || 0;
   const duration = m.kind === 'duration' && m.agg !== 'count';
@@ -1615,12 +1944,12 @@ function pairCard(cfg, type, pair, rows, avg, width, hourly, stacked = false) {
  * column chart, with no chart code written for either. A metric with nothing in
  * the range draws nothing rather than a row of zeros.
  */
-function customCards(cfg, rows, avg, width, hourly) {
+function customCards(cfg, rows, avg, width, hourly, plan) {
   return customChartTypes(cfg).flatMap(({ type, metrics }) =>
     chartGroups(cfg, type, metrics).map((group) => {
       const parts = group.length > 1
         ? pairCard(cfg, type, group, rows, avg, width, hourly, stackCharts(cfg, type))
-        : singleCard(cfg, type, group[0], rows, avg, width, hourly);
+        : singleCard(cfg, type, group[0], rows, avg, width, hourly, plan);
       if (!parts) return null;
       return {
         id: cardId(type, group),
@@ -1628,6 +1957,82 @@ function customCards(cfg, rows, avg, width, hourly) {
         parts,
       };
     })).filter(Boolean);
+}
+
+/**
+ * A button's count chart with the calendar's plan behind it.
+ *
+ * The same columns and the same average line as the chart it replaces - a
+ * schedule does not change what was logged - plus the faint columns, a legend
+ * now that there are two things on the plot, and a Planned column in the table.
+ */
+function plannedCountCard(type, m, data, mean, width) {
+  const vizId = cardId(type, [m]);
+  const what = labelOf(type, m);
+  return ({
+    id: vizId,
+    title: `${type.emoji} ${what} per day`,
+    subtitle: m.kind === 'count'
+      ? `Every ${type.label.toLowerCase()} logged, against the days it was planned`
+      : `${summaryLine(type, m, false)}, against the days it was planned`,
+    legendHTML: planLegend('Logged'),
+    svg: columnChart({
+      rows: data, width, unit: '', title: what, avg: mean, avgDecimals: 1,
+    }),
+    note: esc(planNote(data, 'logged')),
+    table: tableTwin({
+      id: vizId,
+      rows: data,
+      columns: [{ label: 'Count', get: (r) => r.value }, planColumn],
+    }),
+  });
+}
+
+/**
+ * The charts for the calendar's own tasks - "Cut nails", "Wash bedding".
+ *
+ * One per task, a column on each day it was ticked off. The day is the one the
+ * tick was *for*, not the one it was made on: nails owed since Sunday and cut
+ * on Tuesday are Sunday's on the calendar, and a chart that filed them under
+ * Tuesday would show a miss and a stray where the calendar shows a tick.
+ *
+ * A day is done or it is not - two devices ticking the same day at once is
+ * still one trim - so the column is 0 or 1 and there is no average line: the
+ * plan behind it is the better thing to read it against.
+ */
+function taskCards(cfg, rows, width, plan) {
+  if (!plan || !rows.length) return [];
+  const ticked = (task, day) => plan.index.byTask.has(`${task.id}|${day}|${plan.babyId}`);
+
+  return ownTasks(cfg)
+    .filter((task) => appliesTo(task, plan.babyId) && taskChartOn(cfg, task))
+    .map((task) => {
+      const days = planFor([task], rows, plan) || new Map();
+      const counted = rows.map((r) => ({ ...r, value: ticked(task, r.day) ? 1 : 0 }));
+      if (!days.size && !counted.some((r) => r.value)) return null;
+
+      const data = withPlan(counted, days, 'not done');
+      const { emoji, title } = taskLabel(task);
+      const vizId = `viz-t-${task.id}`.replace(/[^a-zA-Z0-9-]/g, '-');
+      return {
+        id: vizId,
+        label: title,
+        parts: {
+          id: vizId,
+          title: `${emoji} ${title}`,
+          subtitle: `${describeRepeat(task)} · each tick counted on the day it was for`,
+          legendHTML: planLegend('Done'),
+          svg: columnChart({ rows: data, width, unit: '', title }),
+          note: esc(planNote(data, 'done')),
+          table: tableTwin({
+            id: vizId,
+            rows: data,
+            columns: [{ label: 'Done', get: (r) => r.value }, planColumn],
+          }),
+        },
+      };
+    })
+    .filter(Boolean);
 }
 
 function clockChart(cfg, events, width) {
