@@ -7,19 +7,23 @@
  *
  *     { id, title, emoji, typeId, presetId, babyId, start, time,
  *       repeat: 'none' | 'days' | 'weekly' | 'monthly', every, weekdays,
- *       until, remind, note }
+ *       until, remind, ring, note }
  *
  * `start` and `until` are local calendar days, `YYYY-MM-DD`, and `time` is
  * `HH:MM` or empty for "some time that day". A task either names one of your
  * buttons (`typeId` - "Bath on Wednesdays and Sundays") or is a line of its own
- * ("Cut nails").
+ * ("Cut nails"). `presetId` is which of that button's choices is meant, or
+ * null for any of them. `ring` turns a timed task's reminder into something
+ * that rings until the task is done - see taskAlarms() in calendar.js.
  *
  * WHERE "DONE" LIVES. In the journal, not in the schedule:
  *
  *  - A task tied to a button is done on a day when that button was logged for
  *    that baby that day. However it was logged: from the calendar, from the
  *    Track screen, by somebody who never opened the calendar at all. The bath
- *    is the fact; the tick is read off it.
+ *    is the fact; the tick is read off it. Where the schedule names one of the
+ *    button's choices - "Medicine · Vitamin D" - it takes an entry that says
+ *    so: see presetTerms().
  *  - A task of its own is done by an entry of the type `task` that names it:
  *    `{ typeId: 'task', data: { taskId, taskDue, title, emoji } }`. That entry
  *    is what History shows - "✅ Cut nails" - and deleting it un-ticks the day.
@@ -145,6 +149,29 @@ export function occurrences(task, fromKey, toKey) {
   return out;
 }
 
+/**
+ * What was planned on each day of [fromKey, toKey] and how much of it was
+ * kept, as day -> `{ n, kept }`.
+ *
+ * For the charts on the Statistics screen, which draw what was planned behind
+ * what was done. `kept` is counted by completionOf(), so a chart and the
+ * calendar can never disagree about whether a day was ticked. Days nothing
+ * falls on are absent rather than zero, so an empty map means there is no plan
+ * to draw at all.
+ */
+export function planByDay(tasks, { fromKey, toKey, babyId, index }) {
+  const out = new Map();
+  for (const task of Array.isArray(tasks) ? tasks : []) {
+    for (const key of occurrences(task, fromKey, toKey)) {
+      const cell = out.get(key) || { n: 0, kept: 0 };
+      cell.n += 1;
+      if (completionOf(task, key, babyId, index)) cell.kept += 1;
+      out.set(key, cell);
+    }
+  }
+  return out;
+}
+
 /** The first day at or after `fromKey` the task falls due on, or null. */
 export function nextOccurrence(task, fromKey, horizon = 400) {
   if ((task?.repeat || 'none') === 'none') {
@@ -191,14 +218,63 @@ export function appliesTo(task, babyId) {
 }
 
 /**
+ * What a schedule's choice of preset asks of an entry, as a list of
+ * `{ key, label, kind: 'toggle' | 'select', value }`. Empty means any entry on
+ * that button will do.
+ *
+ * A preset is a one-tap shortcut: some of what it fills in says *which* thing
+ * this is, and the rest is only a starting value. "Vitamin D" on the medicine
+ * button and "Poop" on the diaper button are the first kind; "90 cc" on the
+ * bottle and the colour a poop starts out as are the second, and a 120 cc
+ * bottle is still the bottle that was planned. So only a choice field and a
+ * ticked yes/no count - a number, a colour or a line of text never does.
+ *
+ * Matched on what the entry says, not on which preset was tapped: a dose
+ * logged through the form and set to Vitamin D by hand is Vitamin D, and one
+ * logged with the Vitamin D button and corrected to something else is not.
+ *
+ * A button with a single preset has nothing to tell apart, and the planner
+ * never asks which - so there a preset never narrows.
+ */
+export function presetTerms(type, presetId) {
+  const presets = type?.presets || [];
+  if (!presetId || presets.length < 2) return [];
+  const data = presets.find((p) => p.id === presetId)?.data;
+  if (!data || typeof data !== 'object') return [];
+  const out = [];
+  for (const f of type.fields || []) {
+    const value = data[f.key];
+    if (f.type === 'toggle' && value === true) {
+      out.push({ key: f.key, label: f.label || f.key, kind: 'toggle', value: true });
+    } else if (f.type === 'select' && typeof value === 'string' && value) {
+      out.push({ key: f.key, label: f.label || f.key, kind: 'select', value });
+    }
+  }
+  return out;
+}
+
+/** Whether an entry says everything `terms` asks for. */
+export function meetsTerms(terms, event) {
+  const d = event?.data || {};
+  return terms.every((t) => (t.kind === 'toggle' ? !!d[t.key] : d[t.key] === t.value));
+}
+
+/**
  * Entries indexed for answering "was this done that day?" many times over.
  *
  * A month grid asks it for every task on every day, and scanning the log each
- * time would be tasks x days x entries. One pass builds both lookups:
- * `byType` for tasks tied to a button, `byTask` for tasks of their own.
+ * time would be tasks x days x entries. One pass builds the lookups: `byType`
+ * for tasks tied to a button, `byDay` for the ones that also name a preset and
+ * so have to look at each of the day's entries, and `byTask` for tasks of
+ * their own.
+ *
+ * `types` is the config's buttons. Without it nothing can be narrowed by a
+ * preset, and every schedule on a button is ticked by any entry on it - which
+ * is right for a caller that only ever asks about doctor visits.
  */
-export function indexCompletions(events, dayOf = (e) => dayKeyOf(e.at)) {
+export function indexCompletions(events, { dayOf = (e) => dayKeyOf(e.at), types = null } = {}) {
   const byType = new Map();
+  const byDay = new Map();
   const byTask = new Map();
   for (const e of events || []) {
     if (!e) continue;
@@ -210,16 +286,31 @@ export function indexCompletions(events, dayOf = (e) => dayKeyOf(e.at)) {
     }
     const key = `${e.typeId}|${dayOf(e)}|${e.babyId}`;
     // Newest-first input: keep the first seen, which is the latest that day.
-    if (!byType.has(key)) byType.set(key, e);
+    if (!byType.has(key)) { byType.set(key, e); byDay.set(key, [e]); } else byDay.get(key).push(e);
   }
-  return { byType, byTask };
+  return {
+    byType, byDay, byTask,
+    types: Array.isArray(types) ? new Map(types.map((t) => [t.id, t])) : null,
+    terms: new Map(),
+  };
+}
+
+/** What this schedule asks of an entry, worked out once per index. */
+function termsFor(task, index) {
+  if (!index.types || !task.presetId) return [];
+  const key = `${task.typeId}|${task.presetId}`;
+  if (!index.terms.has(key)) index.terms.set(key, presetTerms(index.types.get(task.typeId), task.presetId));
+  return index.terms.get(key);
 }
 
 /** The entry that makes this occurrence done, or null. */
 export function completionOf(task, key, babyId, index) {
   if (!task || !index) return null;
-  if (task.typeId) return index.byType.get(`${task.typeId}|${key}|${babyId}`) || null;
-  return index.byTask.get(`${task.id}|${key}|${babyId}`) || null;
+  if (!task.typeId) return index.byTask.get(`${task.id}|${key}|${babyId}`) || null;
+  const day = `${task.typeId}|${key}|${babyId}`;
+  const terms = termsFor(task, index);
+  if (!terms.length) return index.byType.get(day) || null;
+  return (index.byDay.get(day) || []).find((e) => meetsTerms(terms, e)) || null;
 }
 
 /**

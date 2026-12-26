@@ -36,7 +36,7 @@ import { notifyState, showAlarm } from './notify.js';
 import {
   TASK_TYPE, REPEATS, WEEKDAYS, dayKeyOf, parseDay, addDaysKey, weekdayOf, instantOf,
   occursOn, nextOccurrence, describeRepeat, appliesTo, indexCompletions, completionOf,
-  agenda, weekStart, monthGrid,
+  agenda, weekStart, monthGrid, presetTerms,
 } from './schedule.js';
 
 import { isMilestone, monthBirthday } from './milestones.js';
@@ -149,6 +149,22 @@ function taskLook(task, cfg) {
 }
 
 /**
+ * The line under "What" that says what will tick this schedule off.
+ *
+ * Spelled out because the answer changed with the choice beside it: a preset
+ * that says which thing this is - a medicine's name, a wet or a dirty diaper -
+ * takes an entry that says so, and any other is only what the Log button
+ * will fill in.
+ */
+function tickHint(type, presetId) {
+  const terms = presetTerms(type, presetId);
+  const where = 'that day — from here or from the Track screen';
+  if (!terms.length) return `Ticked off whenever <b>${esc(type.label)}</b> is logged ${where}.`;
+  const what = terms.map((t) => (t.kind === 'toggle' ? t.label : t.value)).join(' and ');
+  return `Ticked off only by a <b>${esc(type.label)}</b> entry that says <b>${esc(what)}</b>, logged ${where}. Pick <b>Any</b> to count every one.`;
+}
+
+/**
  * What still wants doing from before today.
  *
  * A one-off that was never ticked stays on the list until it is done or
@@ -186,7 +202,7 @@ export function todaysPlan() {
   const cfg = config();
   if (!state.babyId || !tasksOf(cfg).length) return { today: [], late: [] };
   const today = dayKeyOf();
-  const index = indexCompletions(eventsInHand());
+  const index = indexCompletions(eventsInHand(), { types: config().eventTypes });
   return {
     today: agenda(tasksOf(cfg), {
       babyId: state.babyId, fromKey: today, toKey: today, todayKey: today, index,
@@ -196,6 +212,57 @@ export function todaysPlan() {
     late: sliceCovers(addDaysKey(today, -LOOK_BACK_DAYS)) ? overdue(cfg, index, today) : [],
   };
 }
+
+/**
+ * What the calendar has down for each button, for its card on the Track
+ * screen: typeId -> `{ state: 'due' | 'ahead', key, label }`.
+ *
+ * A schedule tied to a button used to be visible everywhere except on the
+ * button. So the card says the one thing worth knowing at a glance: that it is
+ * planned for today and not done yet, or else when it next comes round. Once
+ * today's is logged the card moves on to the next one - the entry it just made
+ * is already saying "done" in the line underneath.
+ *
+ * `label` is the preset where the schedule names one worth naming ("Vitamin D"),
+ * so a card with two buttons says which of them the plan means.
+ */
+export function buttonPlans() {
+  const cfg = config();
+  const out = new Map();
+  const tasks = tasksOf(cfg).filter((t) => t.typeId && !isVisitTask(t) && appliesTo(t, state.babyId));
+  if (!state.babyId || !tasks.length) return out;
+
+  const today = dayKeyOf();
+  const tomorrow = addDaysKey(today, 1);
+  const index = indexCompletions(eventsInHand(), { types: cfg.eventTypes });
+  for (const task of tasks) {
+    const due = occursOn(task, today) && !completionOf(task, today, state.babyId, index);
+    // Two months is as far as "next" means anything on a card you tap daily.
+    const key = due ? today : nextOccurrence(task, tomorrow, 62);
+    if (!key) continue;
+    const type = typeOf(cfg, task.typeId);
+    const preset = (type.presets || []).find((p) => p.id === task.presetId);
+    const item = {
+      state: due ? 'due' : 'ahead',
+      key,
+      label: presetTerms(type, task.presetId).length && preset ? preset.label : '',
+    };
+    const had = out.get(task.typeId);
+    if (!had || (item.state === 'due' && had.state !== 'due') || (item.state === had.state && key < had.key)) {
+      out.set(task.typeId, item);
+    }
+  }
+  return out;
+}
+
+/** The words for one of those, as short as a card's heading has room for. */
+export function buttonPlanText(plan) {
+  if (plan.state === 'due') return plan.label ? `${plan.label} today` : 'planned today';
+  return `next: ${plan.label ? `${plan.label} ` : ''}${shortDay(plan.key).toLowerCase()}`;
+}
+
+/** The schedules tied to one button, for the row in Setup that owns it. */
+export const schedulesFor = (cfg, typeId) => tasksOf(cfg).filter((t) => t.typeId === typeId);
 
 /* ------------------------------------------------------------------- rows */
 
@@ -428,7 +495,7 @@ export function renderPlan(alarmsBody = () => '') {
   }
 
   const events = eventsInHand();
-  const index = indexCompletions(events);
+  const index = indexCompletions(events, { types: cfg.eventTypes });
   const milestoneDays = new Map();
   const visitDays = new Set();
   for (const e of events) {
@@ -518,7 +585,7 @@ export async function completeTask(taskId, key) {
 /* ------------------------------------------------------------- task sheet */
 
 /** Add a schedule, or change one. `day` pre-fills the start for a new one. */
-export function openTaskSheet(taskId = null, { day = null, visit = false } = {}) {
+export function openTaskSheet(taskId = null, { day = null, visit = false, typeId = '' } = {}) {
   const cfg = config();
   const existing = taskId ? tasksOf(cfg).find((t) => t.id === taskId) : null;
   const baby = currentBaby();
@@ -526,7 +593,7 @@ export function openTaskSheet(taskId = null, { day = null, visit = false } = {})
   const startDay = existing?.start || (parseDay(day) ? day : dayKeyOf());
 
   const draft = {
-    typeId: existing?.typeId || (visit ? VISIT_TYPE : ''),
+    typeId: existing?.typeId || (visit ? VISIT_TYPE : typeId || ''),
     presetId: existing?.presetId || '',
     title: existing?.title || '',
     emoji: existing?.emoji || '📌',
@@ -539,6 +606,7 @@ export function openTaskSheet(taskId = null, { day = null, visit = false } = {})
       ? existing.weekdays.map(Number) : [weekdayOf(startDay)],
     until: existing?.until || '',
     remind: existing ? existing.remind !== false : true,
+    ring: existing?.ring === true,
     note: existing?.note || '',
   };
 
@@ -563,7 +631,7 @@ export function openTaskSheet(taskId = null, { day = null, visit = false } = {})
       <span class="small muted">${appointment
         ? 'An appointment. On the day, <b>Record</b> opens the visit form — vaccinations, tests, what the doctor said.'
         : type
-        ? `Ticked off whenever <b>${esc(type.label)}</b> is logged that day — from here or from the Track screen.`
+        ? tickHint(type, draft.presetId)
         : 'Pick one of your buttons to plan something you already track, or write your own.'}</span>
     </label>
 
@@ -577,9 +645,10 @@ export function openTaskSheet(taskId = null, { day = null, visit = false } = {})
     </label>` : type ? (presets.length ? `
     <label class="field"><span class="lab">Which</span>
       <div class="preset-row">
+        <button type="button" class="btn sm" data-t-preset="" aria-pressed="${!draft.presetId}">Any</button>
         ${presets.map((p) => `
           <button type="button" class="btn sm" data-t-preset="${esc(p.id)}"
-            aria-pressed="${(draft.presetId || presets[0].id) === p.id}">${esc(p.emoji || type.emoji)} ${esc(p.label)}</button>`).join('')}
+            aria-pressed="${draft.presetId === p.id}">${esc(p.emoji || type.emoji)} ${esc(p.label)}</button>`).join('')}
       </div>
     </label>` : '') : `
     <label class="field"><span class="lab">Name</span>
@@ -650,7 +719,14 @@ export function openTaskSheet(taskId = null, { day = null, visit = false } = {})
       <input type="checkbox" data-t-remind ${draft.remind ? 'checked' : ''}>
       <span class="track"></span>
       <span class="txt"><b>Remind me</b><span class="small muted">A chime and a note at that time, on any device with the app open</span></span>
-    </label>` : ''}
+    </label>
+    ${draft.remind && !appointment ? `
+    <label class="switch">
+      <input type="checkbox" data-t-ring ${draft.ring ? 'checked' : ''}>
+      <span class="track"></span>
+      <span class="txt"><b>Keep ringing until it is done</b><span class="small muted">Rings like an alarm from that time until it is ${
+        type ? 'logged' : 'ticked off'} — or snoozed or dismissed, which each device does for itself</span></span>
+    </label>` : ''}` : ''}
 
     <label class="field"><span class="lab">Note</span>
       <input type="text" data-t="note" maxlength="120" value="${esc(draft.note)}" placeholder="${appointment ? 'Dr. Patel · bring the vaccination booklet' : 'Bring the red book'}">
@@ -671,6 +747,8 @@ export function openTaskSheet(taskId = null, { day = null, visit = false } = {})
     });
     const remind = sheet.querySelector('[data-t-remind]');
     if (remind) draft.remind = remind.checked;
+    const ring = sheet.querySelector('[data-t-ring]');
+    if (ring) draft.ring = ring.checked;
   };
 
   openSheet(body(), (sheet) => {
@@ -681,6 +759,8 @@ export function openTaskSheet(taskId = null, { day = null, visit = false } = {})
     // Showing or hiding the reminder switch follows the time being set at all.
     const wire = () => {
       sheet.querySelector('[data-t="time"]')?.addEventListener('change', () => { read(sheet); repaint(); });
+      // And the ringing switch follows the reminder being on.
+      sheet.querySelector('[data-t-remind]')?.addEventListener('change', () => { read(sheet); repaint(); });
     };
     wire();
 
@@ -738,7 +818,9 @@ export function openTaskSheet(taskId = null, { day = null, visit = false } = {})
         title: draft.typeId && draft.typeId !== VISIT_TYPE ? '' : draft.title.trim(),
         emoji: draft.typeId ? '' : draft.emoji,
         typeId: draft.typeId || null,
-        presetId: draft.typeId ? (draft.presetId || type?.presets?.[0]?.id || null) : null,
+        // None is a choice: "any bath", ticked by whichever one is logged.
+        presetId: draft.typeId && (type?.presets || []).some((p) => p.id === draft.presetId)
+          ? draft.presetId : null,
         babyId: draft.babyId || 'all',
         start: draft.start,
         time: /^\d{2}:\d{2}$/.test(draft.time) ? draft.time : '',
@@ -747,6 +829,9 @@ export function openTaskSheet(taskId = null, { day = null, visit = false } = {})
         weekdays: draft.repeat === 'weekly' ? draft.weekdays : null,
         until: draft.repeat !== 'none' && parseDay(draft.until) && draft.until >= draft.start ? draft.until : '',
         remind: draft.remind !== false,
+        // Only with a time to ring at and a reminder to turn into a ring.
+        ring: draft.ring === true && draft.remind !== false && /^\d{2}:\d{2}$/.test(draft.time)
+          && draft.typeId !== VISIT_TYPE,
         note: draft.note.trim(),
       };
       // An appointment typed in a moment ago is not news to the device it was
@@ -785,6 +870,99 @@ export function openTaskSheet(taskId = null, { day = null, visit = false } = {})
 }
 
 /* -------------------------------------------------------------- reminders */
+
+/**
+ * A TIMED TASK THAT RINGS.
+ *
+ * "Vitamin D at nine" can be said two ways in this app: as an alarm at a time
+ * of day, which rings until answered but knows nothing about whether the drops
+ * were given, or as a task, which knows - and used to say so once, quietly,
+ * and never again. A task with `ring` on is both: from its time it rings in
+ * the same overlay an alarm does, and it stops by itself the moment the thing
+ * is logged, from any device.
+ *
+ * It is worked out here, in the page, from what the page already holds - the
+ * schedule and the day's entries - so the server has nothing new to learn and
+ * the editions without a server behave the same. The price is that Snooze and
+ * Dismiss are this device's own (`RING_KEY`): "done" is in the log and reaches
+ * every phone, "not now" is not. The planner says so beside the switch.
+ *
+ * Only for the baby on screen, because only that baby's entries are in hand to
+ * say whether it was done; a task for another baby keeps its one nudge. And
+ * only on its own day: an occurrence that passed un-done is a line under
+ * "Still to do", not a ring at breakfast the day after.
+ */
+const RING_KEY = 'taskRings';
+const RING_SNOOZE_MIN = 10;
+let ringIndex = { stamp: null, index: null };
+
+function ringStore(today) {
+  const stored = store.get(RING_KEY, {});
+  const rings = stored && typeof stored === 'object' ? stored : {};
+  // Yesterday's snoozes and dismissals have nothing left to answer.
+  const kept = Object.fromEntries(Object.entries(rings).filter(([key]) => key.endsWith(`|${today}`)));
+  if (Object.keys(kept).length !== Object.keys(rings).length) store.set(RING_KEY, kept);
+  return kept;
+}
+
+/**
+ * Today's ringing tasks as alarm instances, in the shape `ringState` and the
+ * ring overlay already read. Not due yet, snoozed and dismissed ones are all
+ * in the list - `ringState` is what says which of them is ringing.
+ */
+export function taskAlarms(now = Date.now()) {
+  const cfg = config();
+  const baby = currentBaby();
+  if (!baby) return [];
+  const tasks = tasksOf(cfg).filter((t) => t.ring === true && t.remind !== false && t.time
+    && !isVisitTask(t) && appliesTo(t, baby.id));
+  if (!tasks.length) return [];
+
+  const today = dayKeyOf(new Date(now));
+  const rings = ringStore(today);
+  // Asked once a second by the clock that rings alarms, so the index is kept
+  // until something is logged or another baby is picked.
+  const stamp = `${state.data?.rev ?? ''}|${state.plan.key ?? ''}|${baby.id}`;
+  if (ringIndex.stamp !== stamp) {
+    ringIndex = { stamp, index: indexCompletions(eventsInHand(), { types: cfg.eventTypes }) };
+  }
+  const { index } = ringIndex;
+  const out = [];
+  for (const task of tasks) {
+    if (!occursOn(task, today) || completionOf(task, today, baby.id, index)) continue;
+    const due = instantOf(today, task.time);
+    if (!due) continue;
+    const look = taskLook(task, cfg);
+    const mine = rings[`${task.id}|${baby.id}|${today}`] || {};
+    const dueAt = due.toISOString();
+    out.push({
+      key: `task:${task.id}::${baby.id}`,
+      taskId: task.id,
+      day: today,
+      babyId: baby.id,
+      babyName: baby.name,
+      label: look.title,
+      emoji: look.emoji,
+      typeIds: task.typeId ? [task.typeId] : [],
+      snoozeMinutes: RING_SNOOZE_MIN,
+      quietHours: null,
+      dueAt,
+      snoozedUntil: mine.snoozedUntil || null,
+      dismissedForDueAt: mine.dismissed ? dueAt : null,
+    });
+  }
+  return out;
+}
+
+/** Put a ringing task off, or silence it for the day, on this device. */
+export function answerTaskAlarm(inst, action, minutes = RING_SNOOZE_MIN) {
+  const rings = ringStore(inst.day);
+  const key = `${inst.taskId}|${inst.babyId}|${inst.day}`;
+  rings[key] = action === 'dismiss'
+    ? { dismissed: true }
+    : { snoozedUntil: new Date(Date.now() + minutes * 60_000).toISOString() };
+  store.set(RING_KEY, rings);
+}
 
 const REMINDED_KEY = 'taskReminded';
 /** Past this, a reminder is news about earlier, not a reminder. */
@@ -838,7 +1016,7 @@ export function checkTaskReminders(now = Date.now()) {
         const at = task.time ? instantOf(today, task.time)?.getTime() : null;
         if (at && now - at > REMIND_WINDOW_MS) continue;
         if (!forOther) {
-          index = index || indexCompletions(eventsInHand());
+          index = index || indexCompletions(eventsInHand(), { types: config().eventTypes });
           if (completionOf(task, today, state.babyId, index)) continue;
         }
       }
@@ -871,8 +1049,11 @@ export function checkTaskReminders(now = Date.now()) {
     if (said[mark]) continue;
 
     const forOther = task.babyId && task.babyId !== 'all' && task.babyId !== state.babyId;
+    // One that rings is rung, not nudged - see taskAlarms. For another baby it
+    // cannot ring, so there it falls back to this.
+    if (task.ring && !forOther) continue;
     if (!forOther) {
-      index = index || indexCompletions(eventsInHand());
+      index = index || indexCompletions(eventsInHand(), { types: config().eventTypes });
       if (completionOf(task, today, state.babyId, index)) continue;
     }
     said[mark] = now;

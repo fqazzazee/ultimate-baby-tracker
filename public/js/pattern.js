@@ -16,6 +16,7 @@
 import { esc, fmtTime, fmtMinutes } from './util.js';
 import { legend, tableTwin } from './charts.js';
 import { milkTypeIds } from './nutrition.js';
+import { dayKeyOf } from './schedule.js';
 
 /** More rows than this and each is too thin to read; the newest are kept. */
 export const PATTERN_MAX_DAYS = 14;
@@ -58,6 +59,7 @@ export function patternDays(cfg, {
     out.push({
       from: from.getTime(),
       to: to.getTime(),
+      day: dayKeyOf(from),
       label: i === 0 ? 'Today' : from.toLocaleDateString([], { weekday: 'short', day: 'numeric' }),
       full: i === 0 ? 'Today' : from.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' }),
       sleeps: [],
@@ -148,7 +150,7 @@ export function dayPatternChart(cfg, {
       on.sleep ? `${fmtMinutes(Math.round(day.sleepMin))} asleep` : '',
       on.feeds ? `${day.feeds.length} feed${day.feeds.length === 1 ? '' : 's'}` : '',
     ].filter(Boolean).join(' · ');
-    return `<g class="viz-band" tabindex="0" role="img" aria-label="${esc(tip)}" data-tip="${esc(tip)}">
+    return `<g class="viz-band" tabindex="0" role="img" aria-label="${esc(tip)}" data-tip="${esc(tip)}" data-day="${esc(day.day)}">
       <rect class="viz-hit" x="0" y="${y - GAP / 2}" width="${width}" height="${ROW + GAP}"></rect>
       <rect class="viz-track" x="${PAD.left}" y="${y}" width="${w}" height="${ROW}" rx="3"></rect>
       <text class="viz-tick" x="${PAD.left - 6}" y="${y + ROW - 4}" text-anchor="end">${esc(day.label)}</text>

@@ -569,6 +569,17 @@ button { cursor: pointer; }
   font-weight: 800;
 }
 .pill.alert { background: var(--danger-soft); color: var(--danger); }
+/* A button's schedule, on its Track card. A real button - it opens the calendar
+   on that day - dressed as the pill it sits beside. Quiet while the day is
+   still ahead; in the card's own tone once it is today and not yet done. */
+.pill.plan {
+  border: 0; cursor: pointer; font-family: inherit; color: inherit;
+  font-weight: 700; white-space: nowrap;
+}
+.pill.plan.due {
+  background: color-mix(in srgb, var(--tone, var(--pink)) 40%, var(--surface));
+  font-weight: 800;
+}
 
 /* ------------------------------------------------------------------- alarms */
 
@@ -1004,8 +1015,24 @@ input:focus, select:focus, textarea:focus {
 .viz-dot-mark.s1 { fill: var(--viz-1); }
 .viz-dot-mark.s2 { fill: var(--viz-2); }
 .viz-mark.s2 { fill: var(--viz-2); }
+/* What the calendar planned, behind what was done: a lighter step of the first
+   series' own hue rather than a colour of its own, because it is the same
+   quantity on the same axis. Mixed with the surface, so it steps with the theme. */
+.viz-plan { fill: color-mix(in srgb, var(--viz-1) 38%, var(--surface)); }
 .viz-hit { fill: transparent; }
 .viz-band { outline: none; }
+.viz-band[data-day] { cursor: pointer; }
+/* The Diary's days in the range, listed above the charts that mark them. */
+.range-days { display: grid; gap: 2px; margin-top: var(--sp-2); }
+.range-day {
+  display: block; width: calc(100% + 16px); text-align: left;
+  padding: 6px 8px; margin: 0 -8px; border: 0; border-radius: 10px;
+  background: transparent; color: inherit; font: inherit; font-size: 0.88rem;
+}
+button.range-day { cursor: pointer; }
+button.range-day:hover, button.range-day:focus-visible { background: var(--surface-2); }
+/* A diary day above a plot: an emoji, so there is no fill to set. */
+.viz-moment-glyph { font-size: 11px; }
 .viz-band:hover .viz-mark,
 .viz-band:focus-visible .viz-mark { opacity: 0.72; }
 .viz-band:focus-visible .viz-hit { fill: color-mix(in srgb, var(--text) 8%, transparent); }
@@ -1015,6 +1042,7 @@ input:focus, select:focus, textarea:focus {
 .viz-dot { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
 .viz-dot.s1 { background: var(--viz-1); }
 .viz-dot.s2 { background: var(--viz-2); }
+.viz-dot.plan { background: color-mix(in srgb, var(--viz-1) 38%, var(--surface)); }
 
 /* The table twin - every value reachable without seeing colour or hovering. */
 .viz-table { margin-top: var(--sp-3); max-height: 320px; overflow: auto; }

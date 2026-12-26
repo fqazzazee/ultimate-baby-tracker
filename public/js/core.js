@@ -44,6 +44,8 @@ export const state = {
   planDay: null,
   plan: { key: null, scope: null, events: [], loading: true, error: null },
   statsDays: store.get('statsDays', 14),
+  // 'visit' while the Stats range is "since the last doctor visit"; see stats.js.
+  statsSince: store.get('statsSince', null),
   // The nutrition card on Track reads a rolling window rather than the calendar
   // day, and a month of it is more than /api/state carries - so, like the
   // Statistics screen, it keeps its own slice of the log.

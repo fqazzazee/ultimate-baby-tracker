@@ -22,9 +22,11 @@ import {
 import { supportsSides } from './feeding.js';
 import {
   customChartTypes, customChartOn, chartableMetrics, chartGroups, combineCharts, stackCharts,
-  canShareChart,
+  canShareChart, plannedMetrics, ownTasks, taskChartOn, taskLabel,
   AGGREGATIONS,
 } from './stats.js';
+import { describeRepeat } from './schedule.js';
+import { schedulesFor } from './calendar.js';
 
 /* ------------------------------------------------------------ tiny pickers */
 
@@ -1023,6 +1025,13 @@ export function openAlarmSheet(alarmId = null) {
 
 /* -------------------------------------------------------------- setup view */
 
+/** " · 🗓️ every 2 days" for a button the calendar has a schedule for. */
+function scheduleLine(cfg, type) {
+  const list = schedulesFor(cfg, type.id);
+  if (!list.length) return '';
+  return ` · 🗓️ ${esc(list.length === 1 ? describeRepeat(list[0]).toLowerCase() : `${list.length} schedules`)}`;
+}
+
 function switchRow(label, hint, key, checked) {
   return `
     <label class="switch">
@@ -1083,8 +1092,10 @@ export function renderSetup() {
             <div style="font-size:1.6rem">${esc(t.emoji)}</div>
             <div class="grow">
               <b>${esc(t.label)}</b>
-              <div class="small muted">${t.mode === 'timer' ? '⏱️ timer' : '⚡ one tap'} · ${(t.presets || []).length} button${(t.presets || []).length === 1 ? '' : 's'}${t.archived ? ' · not tracked' : ''}</div>
+              <div class="small muted">${t.mode === 'timer' ? '⏱️ timer' : '⚡ one tap'} · ${(t.presets || []).length} button${(t.presets || []).length === 1 ? '' : 's'}${t.archived ? ' · not tracked' : ''}${scheduleLine(cfg, t)}</div>
             </div>
+            ${t.archived ? '' : `<button class="btn sm" data-act="plan-type" data-id="${esc(t.id)}"
+              title="Put ${esc(t.label)} in the calendar" aria-label="Plan ${esc(t.label)} in the calendar">🗓️</button>`}
             <button class="btn sm" data-act="edit-type" data-id="${esc(t.id)}">Edit</button>
           </div>`).join('')}
       </div>
@@ -1621,8 +1632,15 @@ function statsCard(cfg) {
             <span class="txt"><b>${esc(r.label)}</b>
               <span class="small muted">Needs ${esc(r.needs)} under Tracked metrics</span></span>
           </label>`)).join('')}
+      ${switchRow(
+        'Diary days on the charts',
+        'A ⭐, 🩺 or 💉 over the day of a milestone, a doctor visit or a vaccination, and a list of them above the charts',
+        'stats.charts.moments',
+        want.moments !== false,
+      )}
     </div>
-    ${customChartsCard(cfg)}`;
+    ${customChartsCard(cfg)}
+    ${taskChartsCard(cfg)}`;
 }
 
 /**
@@ -1703,7 +1721,9 @@ function customChartsCard(cfg) {
           // "Entries per day" rather than "How many <label> a day", which needs
           // a plural this has no way to form: "How many bath a day".
           m.kind === 'count' ? 'Entries per day' : m.label,
-          metricHint(m, unitSystem(cfg)),
+          plannedMetrics(cfg, type).has(m.key)
+            ? `${metricHint(m, unitSystem(cfg))} — with the days the calendar planned it drawn behind`
+            : metricHint(m, unitSystem(cfg)),
           `stats.buttons.${type.id}.${m.key}`,
           customChartOn(cfg, type, m.key),
         )).join('')}
@@ -1732,6 +1752,45 @@ function customChartsCard(cfg) {
             checked.
           </p>` : ''}
       `).join('')}
+    </div>`;
+}
+
+/**
+ * A chart for each task of your own in the calendar.
+ *
+ * The rows are the schedules themselves, so one planned this morning is listed
+ * here this morning. A repeating task arrives ticked and a one-off does not -
+ * see taskChartOn() in stats.js. A schedule tied to a button is not in this
+ * list: its chart is the button's, in the card above.
+ */
+function taskChartsCard(cfg) {
+  const tasks = ownTasks(cfg);
+  if (!tasks.length) return '';
+  const several = (cfg.babies || []).length > 1;
+  const forWhom = (task) => {
+    if (!several) return '';
+    const baby = (cfg.babies || []).find((b) => b.id === task.babyId);
+    return ` · ${baby ? baby.name : 'every baby'}`;
+  };
+
+  return `
+    <div class="section-title">Charts from the calendar</div>
+    <div class="card">
+      <p class="small muted" style="margin-top:0">
+        Each task of your own in Plan can have a chart: a column on every day
+        it was ticked off, and a faint one behind for every day it was planned.
+        A task tied to a button is charted with that button, above. Nothing
+        here changes the calendar.
+      </p>
+      ${tasks.map((task) => {
+        const { emoji, title } = taskLabel(task);
+        return switchRow(
+          `${emoji} ${title}`,
+          `${describeRepeat(task)}${forWhom(task)}`,
+          `stats.tasks.${task.id}`,
+          taskChartOn(cfg, task),
+        );
+      }).join('')}
     </div>`;
 }
 

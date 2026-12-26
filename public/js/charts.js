@@ -112,6 +112,15 @@ function columnPath(x, y, w, h) {
   return `M${x} ${y + h}V${y + r}a${r} ${r} 0 0 1 ${r} -${r}h${w - 2 * r}a${r} ${r} 0 0 1 ${r} ${r}V${y + h}Z`;
 }
 
+/**
+ * The day a band stands for, where it stands for one.
+ *
+ * A row that carries `day` (`YYYY-MM-DD`) can be opened: app.js takes a tap on
+ * its band to that day in History, which is where a column that looks wrong
+ * gets explained. Hours, and the hour-of-day chart, have no day to open.
+ */
+const dayAttr = (r) => (r?.day ? ` data-day="${esc(r.day)}"` : '');
+
 function axisFrom(lo, hi, w, h, count = 4) {
   return Array.from({ length: count + 1 }, (_, i) => lo + ((hi - lo) / count) * i).map((t) => {
     const y = PAD.top + h - ((t - lo) / (hi - lo)) * h;
@@ -133,9 +142,47 @@ function axis(max, w, h) {
  * individually labelled, and an img role would hide them from assistive tech.
  * The table twin on every card is the tabular path to the same numbers.
  */
-function frame(width, height, title, inner) {
-  return `<svg class="viz" viewBox="0 0 ${width} ${height}" width="100%" height="${height}"
-    role="group" aria-label="${esc(title)}" preserveAspectRatio="xMidYMid meet">${inner}</svg>`;
+function frame(width, height, title, inner, rows = []) {
+  const strip = momentStrip(rows, width);
+  if (!strip) {
+    return `<svg class="viz" viewBox="0 0 ${width} ${height}" width="100%" height="${height}"
+      role="group" aria-label="${esc(title)}" preserveAspectRatio="xMidYMid meet">${inner}</svg>`;
+  }
+  return `<svg class="viz" viewBox="0 0 ${width} ${height + STRIP}" width="100%" height="${height + STRIP}"
+    role="group" aria-label="${esc(title)}" preserveAspectRatio="xMidYMid meet">${strip}<g
+    transform="translate(0 ${STRIP})">${inner}</g></svg>`;
+}
+
+/** The height of the row of diary marks above a plot that has any. */
+const STRIP = 16;
+
+/**
+ * What else happened on a day, above the plot.
+ *
+ * A row may carry `marks`: `[{ emoji, text }]` for a milestone, a doctor visit
+ * or a vaccination on that day. They sit in a strip of their own over the
+ * band, not on the plot: they are not on the y-axis and must not look as if
+ * they were, and up there they cannot collide with a peak label or a
+ * reference line. One glyph a day - the first, which the caller puts in order
+ * of how much it is likely to explain - and every one of them in the tooltip.
+ * The Stats screen lists the same days in words, so the strip is never the
+ * only way to learn of them.
+ *
+ * A chart with no marked day in its range gets no strip and is exactly the
+ * height it always was.
+ */
+function momentStrip(rows, width) {
+  if (!rows.some((r) => r.marks?.length)) return '';
+  const band = (width - PAD.left - PAD.right) / rows.length;
+  return rows.map((r, i) => {
+    if (!r.marks?.length) return '';
+    const x = PAD.left + band * i + band / 2;
+    const tip = `${r.full || r.label}: ${r.marks.map((m) => `${m.emoji} ${m.text}`).join(' · ')}`;
+    return `<g class="viz-band viz-moment" tabindex="0" role="img" aria-label="${esc(tip)}" data-tip="${esc(tip)}"${dayAttr(r)}>
+      <rect class="viz-hit" x="${(x - 9).toFixed(1)}" y="0" width="18" height="${STRIP}"></rect>
+      <text class="viz-moment-glyph" x="${x.toFixed(1)}" y="12" text-anchor="middle">${esc(r.marks[0].emoji)}</text>
+    </g>`;
+  }).join('');
 }
 
 /**
@@ -144,6 +191,15 @@ function frame(width, height, title, inner) {
  * `rows`: [{ label, full, value }]. `avg` draws a reference line, `unit` rides
  * the tooltip, and the tallest column is direct-labelled — the one value worth
  * naming without flooding the plot.
+ *
+ * A row may also carry `plan`: how much the calendar had down for that band.
+ * It is drawn as a pale column in a lighter step of the series' own hue,
+ * behind the real one, so a day that was kept reads as a filled column, a day
+ * that was not reads as an empty mould, and a day nobody planned has neither.
+ * No outline round it - a stroke is data-weight ink that is not data - and no
+ * second colour, because it is the same quantity on the same axis. `planTip`
+ * is the words for that band's state, added to its tooltip; the card says the
+ * rest in its legend and its table.
  */
 export function columnChart({
   rows, width = 640, height = 190, unit = '', title = '', avg = null, decimals = 0,
@@ -157,7 +213,9 @@ export function columnChart({
     ...(avg > 0 ? [{ value: avg, label: `avg ${avg.toFixed(avgDecimals ?? decimals)}` }] : []),
     ...refs.filter((r) => r.value > 0),
   ];
-  const max = niceMax(Math.max(...rows.map((r) => r.value), ...lines.map((l) => l.value)));
+  const max = niceMax(Math.max(
+    ...rows.map((r) => r.value), ...rows.map((r) => r.plan || 0), ...lines.map((l) => l.value),
+  ));
   const band = w / rows.length;
   const barW = Math.min(MAX_BAR, Math.max(3, band - GAP - Math.min(10, band * 0.25)));
   const peak = rows.reduce((best, r, i) => (r.value > rows[best].value ? i : best), 0);
@@ -167,7 +225,12 @@ export function columnChart({
     const x = PAD.left + band * i + (band - barW) / 2;
     const barH = max ? (r.value / max) * h : 0;
     const y = PAD.top + h - barH;
-    const tip = `${r.full || r.label}: ${r.value.toFixed(decimals)}${unit ? ` ${unit}` : ''}`;
+    const tip = `${r.full || r.label}: ${r.value.toFixed(decimals)}${unit ? ` ${unit}` : ''}${
+      r.planTip ? ` · ${r.planTip}` : ''}`;
+    const planH = r.plan > 0 ? (r.plan / max) * h : 0;
+    const planned = planH
+      ? `<path class="viz-plan" d="${columnPath(x, PAD.top + h - planH, barW, planH)}"></path>`
+      : '';
     // The peak is direct-labelled, except when it *is* the ceiling: there the
     // label would sit in the top padding, clipped and on top of the average
     // line's own label. Nothing is lost - the top gridline already states the
@@ -178,9 +241,9 @@ export function columnChart({
     const tick = i % showEvery === 0
       ? `<text class="viz-tick" x="${(x + barW / 2).toFixed(1)}" y="${height - 8}" text-anchor="middle">${esc(r.label)}</text>`
       : '';
-    return `<g class="viz-band" tabindex="0" role="img" aria-label="${esc(tip)}" data-tip="${esc(tip)}">
+    return `<g class="viz-band" tabindex="0" role="img" aria-label="${esc(tip)}" data-tip="${esc(tip)}"${dayAttr(r)}>
       <rect class="viz-hit" x="${(PAD.left + band * i).toFixed(1)}" y="${PAD.top}" width="${band.toFixed(1)}" height="${h}"></rect>
-      <path class="viz-mark s1" d="${columnPath(x, y, barW, barH)}"></path>
+      ${planned}<path class="viz-mark s1" d="${columnPath(x, y, barW, barH)}"></path>
       ${label}${tick}</g>`;
   }).join('');
 
@@ -209,7 +272,7 @@ export function columnChart({
       width="${l.label.length * 6 + 8}" height="13" rx="4"></rect>
     <text class="viz-ref-label" x="${PAD.left + 6}" y="${l.labelY.toFixed(1)}">${esc(l.label)}</text>`).join('');
 
-  return frame(width, height, title, `${axis(max, w, h)}${refLines}${marks}${refLabels}`);
+  return frame(width, height, title, `${axis(max, w, h)}${refLines}${marks}${refLabels}`, rows);
 }
 
 /**
@@ -235,7 +298,7 @@ export function groupedColumnChart({
       const barH = (v / max) * h;
       const x = left + k * (barW + GAP);
       const tip = `${r.full || r.label} · ${s.label}: ${v.toFixed(decimals)}${unit ? ` ${unit}` : ''}`;
-      return `<g class="viz-band" tabindex="0" role="img" aria-label="${esc(tip)}" data-tip="${esc(tip)}">
+      return `<g class="viz-band" tabindex="0" role="img" aria-label="${esc(tip)}" data-tip="${esc(tip)}"${dayAttr(r)}>
         <rect class="viz-hit" x="${(x - GAP / 2).toFixed(1)}" y="${PAD.top}" width="${(barW + GAP).toFixed(1)}" height="${h}"></rect>
         <path class="viz-mark ${s.slot}" d="${columnPath(x, PAD.top + h - barH, barW, barH)}"></path>
       </g>`;
@@ -246,7 +309,7 @@ export function groupedColumnChart({
     return bars + tick;
   }).join('');
 
-  return frame(width, height, title, `${axis(max, w, h)}${marks}`);
+  return frame(width, height, title, `${axis(max, w, h)}${marks}`, rows);
 }
 
 /**
@@ -296,7 +359,7 @@ export function stackedColumnChart({
         ? columnPath(x, y, barW, segH)
         : `M${x} ${(y + segH).toFixed(1)}V${y.toFixed(1)}h${barW.toFixed(1)}v${segH.toFixed(1)}Z`;
       const tip = `${r.full || r.label} · ${s.label}: ${v.toFixed(decimals)}${unit ? ` ${unit}` : ''}`;
-      return `<g class="viz-band" tabindex="0" role="img" aria-label="${esc(tip)}" data-tip="${esc(tip)}">
+      return `<g class="viz-band" tabindex="0" role="img" aria-label="${esc(tip)}" data-tip="${esc(tip)}"${dayAttr(r)}>
         <path class="viz-mark ${s.slot}" d="${d}"></path></g>`;
     }).join('');
 
@@ -311,7 +374,7 @@ export function stackedColumnChart({
     return segments + label + tick;
   }).join('');
 
-  return frame(width, height, title, `${axis(max, w, h)}${marks}`);
+  return frame(width, height, title, `${axis(max, w, h)}${marks}`, rows);
 }
 
 /**
@@ -355,7 +418,7 @@ export function lineChart({
   const dots = points.map((p) => {
     const { x, y } = at(p);
     const tip = `${p.full || p.label}: ${say(p.value)}`;
-    return `<g class="viz-band" tabindex="0" role="img" aria-label="${esc(tip)}" data-tip="${esc(tip)}">
+    return `<g class="viz-band" tabindex="0" role="img" aria-label="${esc(tip)}" data-tip="${esc(tip)}"${dayAttr(p)}>
       <rect class="viz-hit" x="${(x - band / 2).toFixed(1)}" y="${PAD.top}" width="${band.toFixed(1)}" height="${h}"></rect>
       <circle class="viz-dot-mark s1" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3.5"></circle>
     </g>`;
@@ -374,7 +437,7 @@ export function lineChart({
     : '')).join('');
 
   return frame(width, height, title, `${axisFrom(lo, hi, w, h)}
-    <path class="viz-line s1" d="${path}"></path>${dots}${label}${ticksRow}`);
+    <path class="viz-line s1" d="${path}"></path>${dots}${label}${ticksRow}`, rows);
 }
 
 /** Swatch + name pairs. Always drawn when a chart carries two or more series. */
