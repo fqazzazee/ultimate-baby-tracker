@@ -4,7 +4,7 @@
 [![Website — help and FAQ](https://img.shields.io/badge/Website-help%20%26%20FAQ-8fc4f0?style=for-the-badge&labelColor=46313f)](https://ultimate-baby-tracker.safeqbit.com)
 [![Buy me a coffee](https://img.shields.io/badge/%E2%98%95%20Buy%20me%20a%20coffee-support%20the%20project-ffdd00?style=for-the-badge&labelColor=46313f)](https://buymeacoffee.com/fqazzazee)
 
-[![Ultimate Baby Tracker: one tap at 3am, answers at the check-up — the Track screen on a laptop, the Diary's Health page on a phone in the black theme, the day-pattern chart in Stats, and a month on the Plan calendar](docs/slide/slide.png)](https://fqazzazee.github.io/ultimate-baby-tracker/docs/slide/)
+[![Ultimate Baby Tracker: one tap at 3am, answers at the check-up — the Track screen on a laptop, the Diary's Health page on a phone in the black theme, a calendar task charted against its plan in Stats, and a month on the Plan calendar](docs/slide/slide.png)](https://fqazzazee.github.io/ultimate-baby-tracker/docs/slide/)
 
 
 One-tap tracking for a newborn: feeds, diapers, sleep, baths, medicine, and
