@@ -3,6 +3,17 @@
 Notable changes, newest first. Versions follow [semantic versioning](https://semver.org),
 and the version in `package.json` is what the header and the About card display.
 
+## Unreleased
+
+### Fixed
+
+- **History shows what was pumped each day again.** The line under every date
+  now carries the day's pumped total beside its feeds, diapers and sleep —
+  *180 cc pumped* — so filtering to **Pump** reads as it did before 1.15.0,
+  when the per-day total was dropped along with the old History screen. It is
+  the sum of the amounts on that day's pump entries, in your units, and stays
+  out of the feed volume.
+
 ## 1.17.0 — 2026-12-25
 
 ### Added
