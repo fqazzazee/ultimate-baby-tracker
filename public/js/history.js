@@ -137,16 +137,23 @@ const narrowed = () => state.historyType !== 'all' || state.historyQuery.trim() 
 /* ------------------------------------------------------------ day summary */
 
 /**
- * One day in a line: "6 feeds · 540 ml · 5 wet · 2 dirty · 13h 20m sleep".
+ * One day in a line:
+ * "6 feeds · 540 ml · 180 ml pumped · 5 wet · 2 dirty · 13h 20m sleep".
  *
  * The figures the Track screen's overview shows for today, for every day - so
  * scrolling back through a month is a way of reading it, not just of finding
  * one entry. Only what Setup is tracking, and only what is not zero.
+ *
+ * Pumped milk is a figure of its own and says so: it came out, and the bottle
+ * it becomes is counted as a feed when it is given. Before 1.15.0 the Pump
+ * chip was how a day's pumped total was read off this screen, and this is
+ * where that total lives now.
  */
 function daySummary(list, cfg, on, milk, sys) {
-  let feeds = 0; let ml = 0; let wet = 0; let dirty = 0; let sleep = 0;
+  let feeds = 0; let ml = 0; let wet = 0; let dirty = 0; let sleep = 0; let pumped = 0;
   for (const e of list) {
     const d = e.data || {};
+    if (e.typeId === 'pump') pumped += Number(d.amount) || 0;
     if (milk.has(e.typeId)) {
       feeds += 1;
       ml += Number(d.amount) || 0;
@@ -160,6 +167,7 @@ function daySummary(list, cfg, on, milk, sys) {
   return [
     on.feeds && feeds ? `${feeds} feed${feeds === 1 ? '' : 's'}` : '',
     on.feeds && ml ? fmtQty(ml, 'cc', sys, 0) : '',
+    on.pump && pumped ? `${fmtQty(pumped, 'cc', sys, 0)} pumped` : '',
     on.diapers && wet ? `${wet} wet` : '',
     on.diapers && dirty ? `${dirty} dirty` : '',
     on.sleep && sleep ? `${fmtMinutes(sleep)} sleep` : '',

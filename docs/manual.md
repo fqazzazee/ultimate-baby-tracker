@@ -88,8 +88,10 @@ have since deleted) is kept.
   ago is one word away.
 - **Filter.** The chips show one button at a time. Milestones and ticked-off
   tasks get chips of their own once the range has any.
-- **Each day in a line.** Under every date: feeds, volume, wet and dirty
-  diapers and sleep for that day, and how old the baby was.
+- **Each day in a line.** Under every date: feeds, volume, milk pumped, wet
+  and dirty diapers and sleep for that day, and how old the baby was. The line
+  is the whole day's whichever chip is selected, so the **Pump** chip shows
+  each day's sessions under that day's pumped total.
 
 ### Export
 
